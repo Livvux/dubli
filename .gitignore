@@ -1,0 +1,22 @@
+# Build output
+build/
+*.log
+
+# Front-end dependencies and generated output
+node_modules/
+ui/dist/
+ui/test-results/
+ui/playwright-report/
+ui/.vite/
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+*.user
+*.swp
+
+# M0 spike — throwaway, kept only until the Windows check is done
+spike/

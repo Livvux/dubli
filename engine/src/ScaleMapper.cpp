@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "dubli/ScaleMapper.h"
+
+#include "dubli/ScaleTables.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace dubli
+{
+
+namespace
+{
+/** The note reached by moving `offset` scale steps from `index`, carrying
+    octaves as needed. */
+int scaleStep (const ScaleDefinition& scale, int root, int index, int offset) noexcept
+{
+    const auto absolute = index + offset;
+    const auto wrapped  = ((absolute % scale.count) + scale.count) % scale.count;
+    const auto octaves  = absolute >= 0 ? absolute / scale.count
+                                        : -((-absolute + scale.count - 1) / scale.count);
+
+    return root + scale.degrees[wrapped] + 12 * octaves;
+}
+
+int positiveMod (int value, int modulus) noexcept
+{
+    return ((value % modulus) + modulus) % modulus;
+}
+} // namespace
+
+void ScaleMapper::prepare (double sampleRate, int hopSize)
+{
+    const auto hopSeconds = static_cast<double> (hopSize > 0 ? hopSize : 128) / sampleRate;
+    bendSmoothingCoeff = static_cast<float> (1.0 - std::exp (-hopSeconds / 0.010));
+
+    reset();
+}
+
+void ScaleMapper::reset() noexcept
+{
+    heldCount        = 0;
+    lastSnappedNote  = -1;
+    bendReference    = centreNote;
+    smoothedBend     = 0.0f;
+    lastEmittedBend  = centreBend;
+}
+
+int ScaleMapper::snap (float pitch, int previous) const noexcept
+{
+    const auto scale = getScale (settings.scaleType);
+    const auto root  = settings.scaleRoot;
+
+    auto best = 0;
+    auto bestDistance = 1.0e9f;
+
+    for (int i = 0; i < scale.count; ++i)
+    {
+        const auto base = static_cast<float> (root + scale.degrees[i]);
+        const auto octave = std::round ((pitch - base) / 12.0f);
+        const auto candidate = static_cast<int> (base + 12.0f * octave);
+        const auto distance = std::fabs (pitch - static_cast<float> (candidate));
+
+        if (distance < bestDistance)
+        {
+            bestDistance = distance;
+            best = candidate;
+        }
+    }
+
+    // Hysteresis: keep the previous note unless the new one is clearly closer.
+    // The previous note only counts if it is still part of this scale.
+    if (previous >= 0 && previous != best)
+    {
+        const auto previousPitchClass = positiveMod (previous - root, 12);
+
+        auto inScale = false;
+
+        for (int i = 0; i < scale.count; ++i)
+            if (scale.degrees[i] == previousPitchClass)
+                inScale = true;
+
+        if (inScale)
+        {
+            const auto previousDistance = std::fabs (pitch - static_cast<float> (previous));
+
+            if (previousDistance <= bestDistance + hysteresisCents / 100.0f)
+                return previous;
+        }
+    }
+
+    return std::clamp (best, 0, 127);
+}
+
+int ScaleMapper::buildNotes (int snapped, int* notes) const noexcept
+{
+    if (settings.noteMode == NoteMode::monophonic)
+    {
+        notes[0] = std::clamp (snapped, 0, 127);
+        return 1;
+    }
+
+    const auto scale = getScale (settings.scaleType);
+    const auto root  = settings.scaleRoot;
+    const auto snappedPitchClass = positiveMod (snapped - root, 12);
+
+    auto index = 0;
+
+    for (int i = 0; i < scale.count; ++i)
+        if (scale.degrees[i] == snappedPitchClass)
+            index = i;
+
+    int pitchClasses[maxChordNotes] = {};
+    auto count = 0;
+
+    if (settings.chordType == ChordType::octave)
+    {
+        // Root plus the octave above it. Voicing both independently would
+        // collapse them onto the same note.
+        auto rootNote = scaleStep (scale, root, index, 0);
+
+        while (rootNote < centreNote - 6)
+            rootNote += 12;
+
+        while (rootNote > centreNote + 5)
+            rootNote -= 12;
+
+        notes[0] = std::clamp (rootNote, 0, 127);
+        notes[1] = std::clamp (rootNote + 12, 0, 127);
+
+        return 2;
+    }
+
+    switch (settings.chordType)
+    {
+        case ChordType::triad:
+            for (int k = 0; k < 3; ++k)
+                pitchClasses[count++] = scaleStep (scale, root, index, k * 2);
+            break;
+
+        case ChordType::seventh:
+            for (int k = 0; k < 4; ++k)
+                pitchClasses[count++] = scaleStep (scale, root, index, k * 2);
+            break;
+
+        case ChordType::power:
+        default:
+            pitchClasses[count++] = scaleStep (scale, root, index, 0);
+            pitchClasses[count++] = scaleStep (scale, root, index, 4);
+            break;
+    }
+
+    // Voice every chord tone in the octave nearest C4, so the inversion stays
+    // put instead of jumping around as the voice moves.
+    for (int i = 0; i < count; ++i)
+    {
+        auto note = pitchClasses[i];
+
+        while (note < centreNote - 6)
+            note += 12;
+
+        while (note > centreNote + 5)
+            note -= 12;
+
+        notes[i] = std::clamp (note, 0, 127);
+    }
+
+    std::sort (notes, notes + count);
+
+    return count;
+}
+
+int ScaleMapper::appendNoteOn (MidiEvent* out, int maxOut, int count, int note,
+                               int velocity, int64_t sampleIndex) const noexcept
+{
+    if (out == nullptr || count >= maxOut)
+        return count;
+
+    out[count].sampleIndex = sampleIndex;
+    out[count].status      = static_cast<std::uint8_t> (0x90 | (std::clamp (settings.midiChannel, 1, 16) - 1));
+    out[count].data1       = static_cast<std::uint8_t> (std::clamp (note, 0, 127));
+    out[count].data2       = static_cast<std::uint8_t> (std::clamp (velocity, 1, 127));
+
+    return count + 1;
+}
+
+int ScaleMapper::appendNoteOff (MidiEvent* out, int maxOut, int count, int note,
+                                int64_t sampleIndex) const noexcept
+{
+    if (out == nullptr || count >= maxOut)
+        return count;
+
+    out[count].sampleIndex = sampleIndex;
+    out[count].status      = static_cast<std::uint8_t> (0x80 | (std::clamp (settings.midiChannel, 1, 16) - 1));
+    out[count].data1       = static_cast<std::uint8_t> (std::clamp (note, 0, 127));
+    out[count].data2       = 0;
+
+    return count + 1;
+}
+
+int ScaleMapper::appendBend (MidiEvent* out, int maxOut, int count, int bendValue,
+                             int64_t sampleIndex) const noexcept
+{
+    if (out == nullptr || count >= maxOut)
+        return count;
+
+    const auto clamped = std::clamp (bendValue, 0, 16383);
+
+    out[count].sampleIndex = sampleIndex;
+    out[count].status      = static_cast<std::uint8_t> (0xE0 | (std::clamp (settings.midiChannel, 1, 16) - 1));
+    out[count].data1       = static_cast<std::uint8_t> (clamped & 0x7F);
+    out[count].data2       = static_cast<std::uint8_t> ((clamped >> 7) & 0x7F);
+
+    return count + 1;
+}
+
+int ScaleMapper::releaseHeld (MidiEvent* out, int maxOut, int count, int64_t sampleIndex) noexcept
+{
+    for (int i = 0; i < heldCount; ++i)
+        count = appendNoteOff (out, maxOut, count, heldNotes[i], sampleIndex);
+
+    heldCount = 0;
+
+    return count;
+}
+
+int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut) noexcept
+{
+    auto produced = 0;
+
+    switch (event.type)
+    {
+        case TrackerEvent::Type::noteOn:
+        {
+            // Anything still held from a previous note must go first.
+            produced = releaseHeld (out, maxOut, produced, event.sampleIndex);
+
+            const auto transposed = event.continuousMidi
+                                  + static_cast<float> (settings.transpose)
+                                  + 12.0f * static_cast<float> (settings.octaveShift);
+
+            const auto snapped = snap (transposed, lastSnappedNote);
+            lastSnappedNote = snapped;
+
+            int notes[maxChordNotes] = {};
+            const auto noteCount = buildNotes (snapped, notes);
+
+            // The bend is measured against the emitted note carrying the root's
+            // pitch class, so it stays meaningful in chord mode too.
+            bendReference = notes[0];
+
+            for (int i = 0; i < noteCount; ++i)
+                if (positiveMod (notes[i], 12) == positiveMod (snapped, 12))
+                    bendReference = notes[i];
+
+            // Start every note from a centred bend.
+            smoothedBend = 0.0f;
+
+            if (lastEmittedBend != centreBend)
+            {
+                produced = appendBend (out, maxOut, produced, centreBend, event.sampleIndex);
+                lastEmittedBend = centreBend;
+            }
+
+            for (int i = 0; i < noteCount; ++i)
+            {
+                produced = appendNoteOn (out, maxOut, produced, notes[i], event.velocity, event.sampleIndex);
+                heldNotes[heldCount++] = notes[i];
+            }
+            break;
+        }
+
+        case TrackerEvent::Type::noteOff:
+            produced = releaseHeld (out, maxOut, produced, event.sampleIndex);
+            lastSnappedNote = -1;
+            break;
+
+        case TrackerEvent::Type::pitchUpdate:
+        {
+            if (settings.bendRangeSemitones <= 0 || heldCount == 0)
+                break;
+
+            const auto transposed = event.continuousMidi
+                                  + static_cast<float> (settings.transpose)
+                                  + 12.0f * static_cast<float> (settings.octaveShift);
+
+            auto target = transposed - static_cast<float> (bendReference);
+
+            if (std::fabs (target) * 100.0f < settings.bendDeadZoneCents)
+                target = 0.0f;
+
+            target = std::clamp (target,
+                                 -static_cast<float> (settings.bendRangeSemitones),
+                                  static_cast<float> (settings.bendRangeSemitones));
+
+            smoothedBend += (target - smoothedBend) * bendSmoothingCoeff;
+
+            const auto normalised = smoothedBend / static_cast<float> (settings.bendRangeSemitones);
+            const auto bendValue = std::clamp (centreBend + static_cast<int> (std::lround (normalised * 8191.0f)),
+                                               0, 16383);
+
+            if (bendValue != lastEmittedBend)
+            {
+                produced = appendBend (out, maxOut, produced, bendValue, event.sampleIndex);
+                lastEmittedBend = bendValue;
+            }
+            break;
+        }
+    }
+
+    return produced;
+}
+
+int ScaleMapper::flush (MidiEvent* out, int maxOut) noexcept
+{
+    const auto produced = releaseHeld (out, maxOut, 0, 0);
+    reset();
+    return produced;
+}
+
+} // namespace dubli

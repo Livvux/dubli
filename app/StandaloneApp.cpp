@@ -1,0 +1,524 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "StandaloneApp.h"
+
+#include "PluginEditor.h"
+
+#include <algorithm>
+#include <iostream>
+
+namespace dubli
+{
+
+/** Drains the lock-free queue and hands messages to the system MIDI port.
+
+    The audio thread only ever pushes into the queue; all device I/O happens
+    here, on a thread of its own. */
+class StandaloneApp::MidiSender : private juce::Thread
+{
+public:
+    explicit MidiSender (SpscQueue<MidiEvent>& queueIn)
+        : juce::Thread ("Dubli MIDI out"), queue (queueIn)
+    {
+        startThread (juce::Thread::Priority::highest);
+    }
+
+    ~MidiSender() override
+    {
+        stopThread (1000);
+    }
+
+    void setOutput (std::unique_ptr<juce::MidiOutput> newOutput)
+    {
+        const juce::ScopedLock lock (outputLock);
+        output = std::move (newOutput);
+    }
+
+    void run() override
+    {
+        while (! threadShouldExit())
+        {
+            MidiEvent event;
+
+            if (! queue.pop (event))
+            {
+                // Polling keeps the audio thread free of any signalling lock.
+                juce::Thread::sleep (1);
+                continue;
+            }
+
+            const juce::ScopedLock lock (outputLock);
+
+            if (output != nullptr)
+                output->sendMessageNow (juce::MidiMessage (event.status, event.data1, event.data2));
+        }
+    }
+
+private:
+    SpscQueue<MidiEvent>& queue;
+    juce::CriticalSection outputLock;
+    std::unique_ptr<juce::MidiOutput> output;
+};
+
+StandaloneApp::StandaloneApp()
+{
+    settings = std::make_unique<juce::PropertiesFile> (
+        juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+            .getChildFile ("Dubli").getChildFile ("settings.xml"),
+        juce::PropertiesFile::Options{});
+
+    midiSender = std::make_unique<MidiSender> (midiQueue);
+
+    processor.shellState().standalone = true;
+    processor.commandHandler = [this] (const ShellCommand& command) { handleCommand (command); };
+
+    setOpaque (true);
+
+    auto* editor = processor.createEditor();
+    addAndMakeVisible (editor);
+
+    deviceManager.addChangeListener (this);
+
+    const auto hadSavedDevice = settings->getValue ("audioDevice").isNotEmpty();
+
+    loadSettings();
+
+    deviceManager.addAudioCallback (this);
+
+    if (deviceManager.getCurrentAudioDevice() == nullptr)
+    {
+        deviceManager.initialiseWithDefaultDevices (1, 2);
+
+        if (! hadSavedDevice)
+        {
+            // First run: ask for a low-latency buffer instead of accepting the
+            // device's default, which is usually several times larger than this
+            // product needs. The engine costs about 3% of one core, so 64
+            // samples is comfortably safe; the interface can still change it.
+            auto setup = deviceManager.getAudioDeviceSetup();
+            setup.bufferSize = 64;
+
+            const auto error = deviceManager.setAudioDeviceSetup (setup, true);
+
+            if (error.isNotEmpty())
+                std::cerr << "[dubli] could not set a 64-sample buffer: " << error << std::endl;
+        }
+    }
+
+    refreshMidiPorts();
+    refreshShellState();
+    startTimerHz (4);
+
+    std::cerr << "[dubli] standalone shell ready, "
+              << juce::MidiOutput::getAvailableDevices().size() << " MIDI output ports" << std::endl;
+
+    setSize (1280, 820);
+}
+
+StandaloneApp::~StandaloneApp()
+{
+    stopTimer();
+
+    deviceManager.removeChangeListener (this);
+    deviceManager.removeAudioCallback (this);
+    deviceManager.closeAudioDevice();
+
+    if (recorder.isRecording())
+    {
+        recorder.stop();
+        recorder.drain();
+    }
+
+    saveSettings();
+}
+
+void StandaloneApp::resized()
+{
+    if (auto* editor = processor.getActiveEditor())
+        editor->setBounds (getLocalBounds());
+}
+
+void StandaloneApp::audioDeviceAboutToStart (juce::AudioIODevice* device)
+{
+    const auto sampleRate = device->getCurrentSampleRate();
+    const auto blockSize  = device->getCurrentBufferSizeSamples();
+
+    processor.prepareToPlay (sampleRate, blockSize);
+
+    workBuffer.setSize (2, blockSize);
+    samplesProcessed = 0;
+
+    std::cerr << "[dubli] device started: " << device->getName()
+              << ", " << sampleRate << " Hz, " << blockSize << " samples"
+              << ", input latency " << device->getInputLatencyInSamples() << " samples"
+              << ", " << device->getInputChannelNames().size() << " input channels" << std::endl;
+
+    refreshShellState();
+}
+
+void StandaloneApp::audioDeviceStopped()
+{
+    processor.releaseResources();
+}
+
+void StandaloneApp::audioDeviceIOCallbackWithContext (const float* const* inputChannelData, int numInputChannels,
+                                                      float* const* outputChannelData, int numOutputChannels,
+                                                      int numSamples,
+                                                      const juce::AudioIODeviceCallbackContext&)
+{
+    const auto channels = std::max (1, std::min (numInputChannels, numOutputChannels));
+
+    workBuffer.setSize (channels, numSamples, false, false, true);
+
+    for (int ch = 0; ch < channels; ++ch)
+    {
+        if (inputChannelData != nullptr && inputChannelData[ch] != nullptr)
+            std::copy (inputChannelData[ch], inputChannelData[ch] + numSamples, workBuffer.getWritePointer (ch));
+        else
+            workBuffer.clear (ch, 0, numSamples);
+    }
+
+    midiBuffer.clear();
+    processor.processBlock (workBuffer, midiBuffer);
+
+    for (int ch = 0; ch < numOutputChannels; ++ch)
+    {
+        if (outputChannelData == nullptr || outputChannelData[ch] == nullptr)
+            continue;
+
+        if (ch < channels)
+            std::copy (workBuffer.getReadPointer (ch), workBuffer.getReadPointer (ch) + numSamples,
+                       outputChannelData[ch]);
+        else
+            std::fill (outputChannelData[ch], outputChannelData[ch] + numSamples, 0.0f);
+    }
+
+    for (const auto metadata : midiBuffer)
+    {
+        if (metadata.getMessage().getRawDataSize() < 3)
+            continue;
+
+        const auto* raw = metadata.getMessage().getRawData();
+
+        MidiEvent event;
+        event.sampleIndex = samplesProcessed + metadata.samplePosition;
+        event.status      = raw[0];
+        event.data1       = raw[1];
+        event.data2       = raw[2];
+
+        midiQueue.push (event);
+        recorder.record (event);
+    }
+
+    samplesProcessed += numSamples;
+}
+
+void StandaloneApp::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    refreshShellState();
+}
+
+void StandaloneApp::timerCallback()
+{
+    // Ports come and go, but rebuilding the list while the user has the popup
+    // open would be rude, so only react when the set of ports actually changed.
+    juce::StringArray identifiers;
+
+    for (const auto& device : juce::MidiOutput::getAvailableDevices())
+        identifiers.add (device.identifier);
+
+    if (identifiers != knownMidiIdentifiers)
+    {
+        knownMidiIdentifiers = identifiers;
+        refreshMidiPorts();
+        refreshShellState();
+    }
+}
+
+void StandaloneApp::refreshMidiPorts()
+{
+    auto& shell = processor.shellState();
+
+    shell.midiOutputs.clear();
+
+    for (const auto& device : juce::MidiOutput::getAvailableDevices())
+        shell.midiOutputs.emplace_back (device.name.toStdString(), device.identifier.toStdString());
+
+    // The chosen port may have been unplugged; say so rather than pretending.
+    const auto stillThere = std::any_of (shell.midiOutputs.begin(), shell.midiOutputs.end(),
+                                         [this] (const auto& port)
+                                         {
+                                             return port.second == currentMidiIdentifier.toStdString();
+                                         });
+
+    if (currentMidiIdentifier.isNotEmpty() && ! stillThere)
+    {
+        std::cerr << "[dubli] MIDI port disappeared: " << currentMidiIdentifier << std::endl;
+        openMidiPort ({});
+    }
+
+    shell.midiOutput = currentMidiIdentifier.toStdString();
+}
+
+void StandaloneApp::refreshShellState()
+{
+    auto& shell = processor.shellState();
+    shell.standalone = true;
+
+    shell.inputDevices.clear();
+    shell.outputDevices.clear();
+
+    for (auto* type : deviceManager.getAvailableDeviceTypes())
+    {
+        if (type->getTypeName() != deviceManager.getCurrentAudioDeviceType())
+            continue;
+
+        type->scanForDevices();
+
+        for (const auto& name : type->getDeviceNames (true))
+            shell.inputDevices.push_back (name.toStdString());
+
+        for (const auto& name : type->getDeviceNames (false))
+            shell.outputDevices.push_back (name.toStdString());
+    }
+
+    shell.inputChannels.clear();
+    shell.activeInputChannels.clear();
+    shell.sampleRates.clear();
+    shell.bufferSizes.clear();
+
+    if (auto* device = deviceManager.getCurrentAudioDevice())
+    {
+        shell.inputDevice  = device->getName().toStdString();
+        shell.outputDevice = device->getName().toStdString();
+        shell.sampleRate   = device->getCurrentSampleRate();
+        shell.bufferSize   = device->getCurrentBufferSizeSamples();
+        shell.inputLatencySamples  = device->getInputLatencyInSamples();
+        shell.outputLatencySamples = device->getOutputLatencyInSamples();
+
+        for (const auto& name : device->getInputChannelNames())
+            shell.inputChannels.push_back (name.toStdString());
+
+        const auto active = device->getActiveInputChannels();
+
+        for (int i = 0; i < static_cast<int> (shell.inputChannels.size()); ++i)
+            if (active[i])
+                shell.activeInputChannels.push_back (i);
+
+        for (const auto rate : device->getAvailableSampleRates())
+            shell.sampleRates.push_back (rate);
+
+        for (const auto size : device->getAvailableBufferSizes())
+            shell.bufferSizes.push_back (size);
+    }
+    else
+    {
+        shell.inputDevice.clear();
+        shell.outputDevice.clear();
+        shell.sampleRate = 0.0;
+        shell.bufferSize = 0;
+        shell.inputLatencySamples  = 0;
+        shell.outputLatencySamples = 0;
+    }
+
+    shell.midiOutput = currentMidiIdentifier.toStdString();
+    shell.recording  = recorder.isRecording();
+}
+
+void StandaloneApp::openMidiPort (const juce::String& identifier)
+{
+    currentMidiIdentifier = identifier;
+
+    if (identifier.isEmpty())
+    {
+        midiSender->setOutput (nullptr);
+        return;
+    }
+
+    auto output = juce::MidiOutput::openDevice (identifier);
+
+    if (output == nullptr)
+    {
+        // Only persist a port that actually opened, so a failed open is not
+        // retried silently on every launch.
+        std::cerr << "[dubli] could not open MIDI port: " << identifier << std::endl;
+        currentMidiIdentifier.clear();
+        midiSender->setOutput (nullptr);
+        return;
+    }
+
+    midiSender->setOutput (std::move (output));
+}
+
+void StandaloneApp::applyDeviceSetup (const std::function<void (juce::AudioDeviceManager::AudioDeviceSetup&)>& change)
+{
+    auto setup = deviceManager.getAudioDeviceSetup();
+    change (setup);
+
+    const auto error = deviceManager.setAudioDeviceSetup (setup, true);
+
+    if (error.isNotEmpty())
+        std::cerr << "[dubli] device change failed: " << error << std::endl;
+
+    refreshShellState();
+    saveSettings();
+}
+
+void StandaloneApp::startRecording()
+{
+    auto* device = deviceManager.getCurrentAudioDevice();
+
+    recorder.start (device != nullptr ? device->getCurrentSampleRate() : 48000.0);
+    refreshShellState();
+}
+
+void StandaloneApp::stopRecording()
+{
+    recorder.stop();
+    recorder.drain();
+
+    refreshShellState();
+
+    if (recorder.getEventCount() == 0)
+    {
+        std::cerr << "[dubli] nothing was recorded" << std::endl;
+        return;
+    }
+
+    if (recorder.getDroppedCount() > 0)
+        std::cerr << "[dubli] " << recorder.getDroppedCount() << " events were dropped" << std::endl;
+
+    juce::FileChooser chooser ("Save the take",
+                               juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                                    .getChildFile ("dubli-take.mid"),
+                               "*.mid");
+
+    // Asynchronous, so the message thread is never blocked in a modal loop.
+    juce::Component::SafePointer<StandaloneApp> safe (this);
+
+    chooser.launchAsync (juce::FileBrowserComponent::saveMode
+                             | juce::FileBrowserComponent::canSelectFiles,
+                         [safe] (const juce::FileChooser& fc)
+                         {
+                             if (safe == nullptr)
+                                 return;
+
+                             const auto file = fc.getResult();
+
+                             if (file == juce::File{})
+                                 return;
+
+                             const auto written = safe->recorder.writeToFile (file.getFullPathName().toStdString());
+
+                             std::cerr << "[dubli] "
+                                       << (written ? "saved take to " : "could not write ")
+                                       << file.getFullPathName() << std::endl;
+                         });
+}
+
+void StandaloneApp::handleCommand (const ShellCommand& command)
+{
+    if (command.type == "requestState")
+    {
+        refreshShellState();
+        return;
+    }
+
+    if (command.type == "setInputDevice")
+    {
+        applyDeviceSetup ([&command] (auto& setup) { setup.inputDeviceName = command.text; });
+        return;
+    }
+
+    if (command.type == "setOutputDevice")
+    {
+        applyDeviceSetup ([&command] (auto& setup) { setup.outputDeviceName = command.text; });
+        return;
+    }
+
+    if (command.type == "setInputChannels")
+    {
+        applyDeviceSetup ([&command] (auto& setup)
+        {
+            setup.useDefaultInputChannels = false;
+            setup.inputChannels.clear();
+
+            for (const auto channel : command.channels)
+                setup.inputChannels.setBit (channel);
+        });
+        return;
+    }
+
+    if (command.type == "setSampleRate")
+    {
+        applyDeviceSetup ([&command] (auto& setup) { setup.sampleRate = command.number; });
+        return;
+    }
+
+    if (command.type == "setBufferSize")
+    {
+        applyDeviceSetup ([&command] (auto& setup)
+        {
+            setup.bufferSize = static_cast<int> (command.number);
+        });
+        return;
+    }
+
+    if (command.type == "setMidiOutput")
+    {
+        openMidiPort (command.text);
+        refreshShellState();
+        saveSettings();
+        return;
+    }
+
+    if (command.type == "startRecording")
+    {
+        startRecording();
+        return;
+    }
+
+    if (command.type == "stopRecording")
+    {
+        stopRecording();
+        return;
+    }
+}
+
+void StandaloneApp::saveSettings()
+{
+    if (settings == nullptr)
+        return;
+
+    if (auto* device = deviceManager.getCurrentAudioDevice())
+    {
+        settings->setValue ("audioDevice", device->getName());
+        settings->setValue ("sampleRate", device->getCurrentSampleRate());
+        settings->setValue ("bufferSize", device->getCurrentBufferSizeSamples());
+    }
+
+    settings->setValue ("midiOutput", currentMidiIdentifier);
+    settings->saveIfNeeded();
+}
+
+void StandaloneApp::loadSettings()
+{
+    if (settings == nullptr)
+        return;
+
+    const auto deviceName = settings->getValue ("audioDevice");
+
+    if (deviceName.isNotEmpty())
+    {
+        juce::AudioDeviceManager::AudioDeviceSetup setup;
+        setup.inputDeviceName  = deviceName;
+        setup.outputDeviceName = deviceName;
+        setup.sampleRate       = settings->getDoubleValue ("sampleRate", 48000.0);
+        setup.bufferSize       = settings->getIntValue ("bufferSize", 256);
+
+        deviceManager.setAudioDeviceSetup (setup, true);
+    }
+
+    openMidiPort (settings->getValue ("midiOutput"));
+}
+
+} // namespace dubli

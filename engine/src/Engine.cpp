@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "dubli/Engine.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace dubli
+{
+
+Engine::Engine (PitchEstimator& estimatorIn)
+    : estimator (estimatorIn)
+{
+}
+
+void Engine::prepare (double newSampleRate, int newMaxBlockSize)
+{
+    sampleRate   = newSampleRate;
+    maxBlockSize = std::max (newMaxBlockSize, 16);
+
+    estimator.prepare (sampleRate, maxBlockSize);
+
+    const auto hop = std::max (estimator.getHopSize(), 1);
+
+    conditioner.prepare (sampleRate, maxBlockSize);
+    onsetDetector.prepare (sampleRate, hop);
+    scaleMapper.prepare (sampleRate, hop);
+
+    scratch.assign (static_cast<std::size_t> (maxBlockSize), 0.0f);
+
+    const auto hopsPerBlock = maxBlockSize / hop + 4;
+    estimates.assign (static_cast<std::size_t> (hopsPerBlock), PitchEstimate{});
+    trackerEvents.assign (16, TrackerEvent{});
+    midiEvents.assign (32, MidiEvent{});
+
+    previousGateOpen  = false;
+    gateOpenedSample  = 0;
+    lastNoteOnLatency = 0;
+    hasNoteOnLatency  = false;
+    lastF0            = 0.0f;
+    lastConfidence    = 0.0f;
+
+    noteTracker.reset();
+    applyParams();
+}
+
+void Engine::setParams (const EngineParams& newParams) noexcept
+{
+    params = newParams;
+    applyParams();
+}
+
+void Engine::applyParams() noexcept
+{
+    const auto minConfidence = 0.85f - 0.35f * std::clamp (params.sensitivity, 0.0f, 1.0f);
+
+    PitchEstimatorSettings estimatorSettings;
+    estimatorSettings.pitchRangeLowHz  = params.pitchRangeLowHz;
+    estimatorSettings.pitchRangeHighHz = params.pitchRangeHighHz;
+    estimatorSettings.minConfidence    = minConfidence;
+    estimator.setSettings (estimatorSettings);
+
+    NoteTracker::Settings trackerSettings;
+    trackerSettings.stabilizationHops =
+        std::clamp (1 + static_cast<int> (std::lround (params.stabilization * 2.0f)), 1, 4);
+    trackerSettings.toleranceCents  = 35.0f;
+    trackerSettings.releaseHops     = 3;
+    trackerSettings.legatoHops      = 3;
+    trackerSettings.legatoThresholdCents = params.bendRangeSemitones > 0
+                                       ? 100.0f * static_cast<float> (params.bendRangeSemitones)
+                                       : 60.0f;
+    trackerSettings.minConfidence   = minConfidence;
+    trackerSettings.gateThresholdDb = params.gateThresholdDb;
+    trackerSettings.velocityMode    = params.velocityMode;
+    trackerSettings.fixedVelocity   = params.fixedVelocity;
+    trackerSettings.legatoMode      = params.legatoMode;
+    trackerSettings.fastOnsetPath   = params.sensitivity > 0.75f;
+    noteTracker.setSettings (trackerSettings);
+
+    ScaleMapper::Settings mapperSettings;
+    mapperSettings.noteMode           = params.noteMode;
+    mapperSettings.chordType          = params.chordType;
+    mapperSettings.scaleRoot          = params.scaleRoot;
+    mapperSettings.scaleType          = params.scaleType;
+    mapperSettings.octaveShift        = params.octaveShift;
+    mapperSettings.transpose          = params.transpose;
+    mapperSettings.midiChannel        = params.midiChannel;
+    mapperSettings.bendRangeSemitones = params.bendRangeSemitones;
+    mapperSettings.bendDeadZoneCents  = params.bendDeadZoneCents;
+    scaleMapper.setSettings (mapperSettings);
+}
+
+void Engine::process (const float* mono, int numSamples, int64_t startSample, MidiEventSink& sink) noexcept
+{
+    if (mono == nullptr || numSamples <= 0)
+        return;
+
+    if (params.bypass)
+    {
+        flush (sink);
+        publish();
+        return;
+    }
+
+    auto offset = 0;
+
+    while (offset < numSamples)
+    {
+        const auto count = std::min (numSamples - offset, maxBlockSize);
+        processChunk (mono + offset, count, startSample + offset, sink);
+        offset += count;
+    }
+}
+
+void Engine::processChunk (const float* mono, int numSamples, int64_t startSample, MidiEventSink& sink) noexcept
+{
+    std::copy (mono, mono + numSamples, scratch.begin());
+
+    conditioner.process (scratch.data(), numSamples, params);
+
+    const auto gateOpen = conditioner.isGateOpen();
+
+    if (gateOpen && ! previousGateOpen)
+        gateOpenedSample = startSample;
+
+    previousGateOpen = gateOpen;
+
+    const auto produced = estimator.process (scratch.data(), numSamples, startSample,
+                                             estimates.data(), static_cast<int> (estimates.size()));
+
+    for (int i = 0; i < produced; ++i)
+    {
+        const auto& estimate = estimates[static_cast<std::size_t> (i)];
+
+        HopFrame frame;
+        frame.sampleIndex = estimate.sampleIndex;
+        frame.f0Hz        = estimate.f0Hz;
+        frame.confidence  = estimate.confidence;
+        frame.rmsDb       = estimate.rmsDb;
+        frame.gateOpen    = gateOpen;
+
+        onsetDetector.process (frame);
+
+        lastF0         = frame.f0Hz;
+        lastConfidence = frame.confidence;
+
+        const auto trackerCount = noteTracker.process (frame, trackerEvents.data(),
+                                                       static_cast<int> (trackerEvents.size()));
+
+        for (int e = 0; e < trackerCount; ++e)
+        {
+            const auto& trackerEvent = trackerEvents[static_cast<std::size_t> (e)];
+
+            if (trackerEvent.type == TrackerEvent::Type::noteOn)
+            {
+                lastNoteOnLatency = trackerEvent.sampleIndex - gateOpenedSample;
+                hasNoteOnLatency  = true;
+            }
+
+            const auto midiCount = scaleMapper.process (trackerEvent, midiEvents.data(),
+                                                        static_cast<int> (midiEvents.size()));
+
+            for (int m = 0; m < midiCount; ++m)
+                sink.handle (midiEvents[static_cast<std::size_t> (m)]);
+        }
+    }
+
+    publish();
+}
+
+void Engine::flush (MidiEventSink& sink) noexcept
+{
+    const auto trackerCount = noteTracker.flush (trackerEvents.data(),
+                                                 static_cast<int> (trackerEvents.size()));
+
+    for (int e = 0; e < trackerCount; ++e)
+    {
+        const auto midiCount = scaleMapper.process (trackerEvents[static_cast<std::size_t> (e)],
+                                                    midiEvents.data(),
+                                                    static_cast<int> (midiEvents.size()));
+
+        for (int m = 0; m < midiCount; ++m)
+            sink.handle (midiEvents[static_cast<std::size_t> (m)]);
+    }
+
+    const auto midiCount = scaleMapper.flush (midiEvents.data(), static_cast<int> (midiEvents.size()));
+
+    for (int m = 0; m < midiCount; ++m)
+        sink.handle (midiEvents[static_cast<std::size_t> (m)]);
+
+    previousGateOpen = false;
+    hasNoteOnLatency  = false;
+}
+
+bool Engine::readTelemetry (Telemetry& out) noexcept
+{
+    return telemetry.read (out);
+}
+
+void Engine::publish() noexcept
+{
+    Telemetry snapshot;
+
+    snapshot.f0Hz       = lastF0;
+    snapshot.confidence = lastConfidence;
+    snapshot.rmsDb      = conditioner.getRmsDb();
+    snapshot.peakDb     = conditioner.getPeakDb();
+    snapshot.gateOpen   = conditioner.isGateOpen();
+
+    const auto heldCount = scaleMapper.getHeldNoteCount();
+    const auto* held     = scaleMapper.getHeldNotes();
+
+    snapshot.heldNoteCount = heldCount;
+
+    for (int i = 0; i < heldCount && i < 4; ++i)
+        snapshot.heldNotes[i] = held[i];
+
+    snapshot.bendSemitones = scaleMapper.getCurrentBendSemitones();
+    snapshot.latencyMs = hasNoteOnLatency
+                       ? 1000.0f * static_cast<float> (lastNoteOnLatency) / static_cast<float> (sampleRate)
+                       : 0.0f;
+    snapshot.state = noteTracker.getState();
+
+    telemetry.write (snapshot);
+}
+
+} // namespace dubli

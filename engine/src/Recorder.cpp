@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+#include "dubli/Recorder.h"
+
+#include <fstream>
+
+namespace dubli
+{
+
+Recorder::Recorder (int queueCapacity)
+    : queue (queueCapacity > 0 ? queueCapacity : 8192)
+{
+}
+
+void Recorder::start (double newSampleRate)
+{
+    sampleRate = newSampleRate;
+    recording  = true;
+    dropped    = 0;
+
+    writer.clear();
+
+    MidiEvent discarded;
+
+    while (queue.pop (discarded))
+    {
+    }
+}
+
+void Recorder::stop() noexcept
+{
+    recording = false;
+}
+
+bool Recorder::record (const MidiEvent& event) noexcept
+{
+    if (! recording)
+        return false;
+
+    if (! queue.push (event))
+    {
+        ++dropped;
+        return false;
+    }
+
+    return true;
+}
+
+int Recorder::drain()
+{
+    auto moved = 0;
+    MidiEvent event;
+
+    while (queue.pop (event))
+    {
+        writer.addEvent (event);
+        ++moved;
+    }
+
+    return moved;
+}
+
+std::vector<std::uint8_t> Recorder::build() const
+{
+    return writer.build (sampleRate);
+}
+
+bool Recorder::writeToFile (const std::string& path) const
+{
+    const auto bytes = build();
+
+    std::ofstream file (path, std::ios::binary | std::ios::trunc);
+
+    if (! file.is_open())
+        return false;
+
+    file.write (reinterpret_cast<const char*> (bytes.data()),
+                static_cast<std::streamsize> (bytes.size()));
+
+    return file.good();
+}
+
+} // namespace dubli

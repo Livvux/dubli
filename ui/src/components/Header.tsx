@@ -1,0 +1,180 @@
+import type { Command, Param, ShellState, Telemetry } from '../bridge/types';
+import { ParamSlider } from './controls';
+
+export type Tab = 'play' | 'pitch' | 'midi' | 'scale' | 'presets' | 'settings';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'play', label: 'Play' },
+  { id: 'pitch', label: 'Pitch' },
+  { id: 'midi', label: 'MIDI' },
+  { id: 'scale', label: 'Scale' },
+  { id: 'presets', label: 'Presets' },
+  { id: 'settings', label: 'Settings' },
+];
+
+export function Header({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+  return (
+    <header className="header">
+      <div className="traffic" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+
+      <div className="brand">
+        <svg
+          className="brand-mark"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M2 12h3l2-6 3 12 3-9 2 5h7" />
+        </svg>
+        Dubli
+      </div>
+
+      <nav className="tabs" aria-label="Sections">
+        {TABS.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            className={`tab ${entry.id === tab ? 'active' : ''}`}
+            aria-current={entry.id === tab}
+            onClick={() => onTab(entry.id)}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </nav>
+    </header>
+  );
+}
+
+const SEGMENTS = 28;
+
+/** A segmented level meter, driven by the engine's own measurements. */
+export function Meter({ db, peakDb }: { db: number; peakDb: number }) {
+  const toFraction = (value: number) => Math.min(1, Math.max(0, (value + 60) / 60));
+  const level = toFraction(db);
+  const peak = toFraction(peakDb);
+  const lit = Math.round(level * SEGMENTS);
+
+  return (
+    <div className="meter" role="img" aria-label={`Level ${db.toFixed(1)} dB`}>
+      {Array.from({ length: SEGMENTS }, (_, i) => {
+        const on = i < lit;
+        const fraction = (i + 1) / SEGMENTS;
+        const tone = fraction > 0.92 ? 'hot' : fraction > 0.75 ? 'warn' : '';
+        const atPeak = !on && i === Math.round(peak * SEGMENTS) - 1;
+
+        return <i key={i} className={`${on ? 'on' : ''} ${tone} ${atPeak ? 'on' : ''}`} />;
+      })}
+    </div>
+  );
+}
+
+interface AudioPanelProps {
+  params: Map<string, Param>;
+  state: ShellState | null;
+  telemetry: Telemetry | null;
+  latencyModeLabel: string;
+  send: (command: Command) => void;
+}
+
+export function AudioPanel({ params, state, telemetry, latencyModeLabel, send }: AudioPanelProps) {
+  const isPlugin = state?.mode === 'plugin';
+  const bufferMs =
+    state && state.sampleRate > 0 ? (1000 * state.bufferSize) / state.sampleRate : 0;
+
+  return (
+    <section className="panel">
+      <div className="panel-title">Audio input</div>
+
+      {isPlugin ? (
+        <div className="daw-note">
+          The audio input is chosen by the DAW. Put Dubli on a track whose input is your interface.
+        </div>
+      ) : (
+        <>
+          <div className="field">
+            <label className="field-label" htmlFor="input-device">
+              Device
+            </label>
+            <select
+              id="input-device"
+              value={state?.inputDevice ?? ''}
+              onChange={(event) => send({ type: 'setInputDevice', name: event.target.value })}
+            >
+              {(state?.inputDevices ?? []).map((device) => (
+                <option key={device} value={device}>
+                  {device}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="field">
+            <span className="field-label">Input channel</span>
+            <div
+              className={`segmented ${(state?.inputChannels.length ?? 0) > 2 ? 'wrap' : ''}`}
+              role="group"
+              aria-label="Input channel"
+            >
+              {(state?.inputChannels ?? []).map((name, index) => (
+                <button
+                  key={name}
+                  type="button"
+                  className={state?.activeInputChannels.includes(index) ? 'active' : ''}
+                  aria-pressed={state?.activeInputChannels.includes(index)}
+                  onClick={() => send({ type: 'setInputChannels', channels: [index] })}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      <ParamSlider
+        label="Gain"
+        param={params.get('inputGainDb')}
+        format={(value) => `${value.toFixed(1)} dB`}
+      />
+
+      <Meter db={telemetry?.rmsDb ?? -100} peakDb={telemetry?.peakDb ?? -100} />
+
+      <div className="status-row">
+        <span className="dot ok" aria-hidden="true" />
+        <span>{latencyModeLabel}</span>
+        {state && !isPlugin ? (
+          <>
+            <span>{(state.sampleRate / 1000).toFixed(1)} kHz</span>
+            <span>
+              {state.bufferSize} samples ({bufferMs.toFixed(1)} ms)
+            </span>
+          </>
+        ) : null}
+      </div>
+
+      <div className="divider" />
+
+      <div className="panel-title">Detection</div>
+
+      <ParamSlider
+        label="Stabilization"
+        param={params.get('stabilization')}
+        format={(value) => `${Math.round(value * 100)}%`}
+      />
+      <ParamSlider
+        label="Sensitivity"
+        param={params.get('sensitivity')}
+        format={(value) => `${Math.round(value * 100)}%`}
+      />
+    </section>
+  );
+}
