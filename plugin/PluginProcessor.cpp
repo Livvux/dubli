@@ -266,6 +266,11 @@ void DubliProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                              numChannels > 1 ? buffer.getWritePointer (1) : nullptr,
                              numSamples);
     }
+    else
+    {
+        // Switched off, it hears no note-offs, so nothing may sound when it returns.
+        monitorSynth.reset();
+    }
 }
 
 void DubliProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)

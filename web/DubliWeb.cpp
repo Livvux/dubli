@@ -243,6 +243,11 @@ DUBLI_EXPORT int dubli_process (int numChannels, int numSamples)
                                numChannels > 1 ? s.channels[1].data() : nullptr,
                                numSamples);
     }
+    else
+    {
+        // Switched off, it hears no note-offs, so nothing may sound when it returns.
+        s.monitorSynth.reset();
+    }
 
     if (s.recorder.isRecording())
         s.recorder.drain();

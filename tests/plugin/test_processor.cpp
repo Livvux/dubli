@@ -196,3 +196,30 @@ TEST_CASE ("processing allocates nothing and stays inside the MIDI buffer hosts 
     CHECK (events > 20);
     CHECK (largest <= reserved);
 }
+
+TEST_CASE ("the monitor synth is silent when switched back on after a note ended unheard")
+{
+    Rig rig;
+
+    auto set = [&] (const char* id, float value)
+    {
+        auto* parameter = rig.processor.apvts.getParameter (id);
+        REQUIRE (parameter != nullptr);
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+    };
+
+    set ("inputPassThrough", 0.0f);
+    set ("monitorSynth", 1.0f);
+    rig.singUntilNoteOn();
+
+    // Off while the note sounds; the voice then ends with nobody listening.
+    set ("monitorSynth", 0.0f);
+
+    for (int i = 0; i < 200; ++i)
+        rig.block();
+
+    set ("monitorSynth", 1.0f);
+    rig.block();
+
+    CHECK (rig.audio.getMagnitude (0, 0, blockSize) < 1.0e-4f);
+}
