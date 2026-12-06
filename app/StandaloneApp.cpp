@@ -464,21 +464,17 @@ void StandaloneApp::stopRecording()
                                                        "*.mid");
 
     // Asynchronous, so the message thread is never blocked in a modal loop.
-    juce::Component::SafePointer<StandaloneApp> safe (this);
-
+    // The take is built now: a new one may start while the dialog is open.
     takeChooser->launchAsync (juce::FileBrowserComponent::saveMode
                                  | juce::FileBrowserComponent::canSelectFiles,
-                             [safe] (const juce::FileChooser& fc)
+                             [take = recorder.build()] (const juce::FileChooser& fc)
                              {
-                                 if (safe == nullptr)
-                                     return;
-
                                  const auto file = fc.getResult();
 
                                  if (file == juce::File{})
                                      return;
 
-                                 const auto written = safe->recorder.writeToFile (file.getFullPathName().toStdString());
+                                 const auto written = file.replaceWithData (take.data(), take.size());
 
                                  std::cerr << "[dubli] "
                                            << (written ? "saved take to " : "could not write ")
