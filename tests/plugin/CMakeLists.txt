@@ -6,6 +6,7 @@
 add_executable(dubli_plugin_tests
     main.cpp
     test_processor.cpp
+    ../alloc_counter.cpp
     ../signals.cpp)
 
 # The plugin links JUCE privately, so take its headers and definitions from it

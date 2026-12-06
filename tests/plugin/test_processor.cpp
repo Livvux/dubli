@@ -6,6 +6,7 @@
 #include <doctest/doctest.h>
 
 #include "PluginProcessor.h"
+#include "alloc_counter.h"
 #include "signals.h"
 
 #include <thread>
@@ -142,4 +143,56 @@ TEST_CASE ("release and re-prepare end a held note in the first block afterwards
     rig.processor.prepareToPlay (sampleRate, blockSize);
 
     CHECK (count (rig.block()).offs == 1);
+}
+
+TEST_CASE ("processing allocates nothing and stays inside the MIDI buffer hosts reserve")
+{
+    Rig rig;
+
+    // Chords, bend, the monitor synth and pass-through, so every output path runs.
+    for (const auto& [id, value] : { std::pair { "noteMode", 1.0f }, { "chordType", 1.0f },
+                                     { "bendRangeSemitones", 12.0f }, { "monitorSynth", 1.0f },
+                                     { "inputPassThrough", 1.0f } })
+    {
+        auto* parameter = rig.processor.apvts.getParameter (id);
+        REQUIRE (parameter != nullptr);
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+    }
+
+    rig.tone.assign (static_cast<std::size_t> (sampleRate * 10), 0.0f);
+    const double notes[] = { 220.0, 261.63, 329.63, 392.0, 440.0, 523.25 };
+
+    for (std::size_t offset = 0, i = 0; offset < rig.tone.size(); offset += 24000, ++i)
+        test::addVoiceLike (rig.tone, static_cast<int> (offset), 24000, sampleRate, notes[i % 6], 0.3f);
+
+    // JUCE's VST3 and AU wrappers, and the standalone, reserve 2048 bytes. The
+    // buffer grows with realloc, which the allocation counter cannot see, so
+    // check that no block needs more.
+    constexpr int reserved = 2048;
+    juce::MidiBuffer midi;
+    midi.ensureSize (reserved);
+
+    auto events = 0;
+    auto largest = 0;
+    auto process = [&]
+    {
+        for (int ch = 0; ch < 2; ++ch)
+            rig.audio.copyFrom (ch, 0, rig.tone.data() + rig.position, blockSize);
+
+        rig.position += blockSize;
+        midi.clear();
+        rig.processor.processBlock (rig.audio, midi);
+        events += midi.getNumEvents();
+        largest = std::max (largest, midi.data.size());
+    };
+
+    process();   // warm-up
+    test::resetAllocationCount();
+
+    while (rig.position + blockSize <= static_cast<int> (rig.tone.size()))
+        process();
+
+    CHECK (test::allocationCount() == 0);
+    CHECK (events > 20);
+    CHECK (largest <= reserved);
 }
