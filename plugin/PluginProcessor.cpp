@@ -36,9 +36,6 @@ void DubliProcessor::refreshPresets()
 
     presets->ensureBuiltins();
     shell.presets = presets->list();
-
-    if (shell.currentPreset.empty() && ! shell.presets.empty())
-        shell.currentPreset = shell.presets.front();
 }
 
 float DubliProcessor::getParameterValue (int index) const noexcept
