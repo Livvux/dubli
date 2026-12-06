@@ -237,8 +237,11 @@ void StandaloneApp::audioDeviceIOCallbackWithContext (const float* const* inputC
         if (outputChannelData == nullptr || outputChannelData[ch] == nullptr)
             continue;
 
-        if (ch < channels)
-            std::copy (workBuffer.getReadPointer (ch), workBuffer.getReadPointer (ch) + numSamples,
+        // One input channel is the usual case: play it in both ears, not the left only.
+        const auto source = channels == 1 && ch == 1 ? 0 : ch;
+
+        if (source < channels)
+            std::copy (workBuffer.getReadPointer (source), workBuffer.getReadPointer (source) + numSamples,
                        outputChannelData[ch]);
         else
             std::fill (outputChannelData[ch], outputChannelData[ch] + numSamples, 0.0f);
