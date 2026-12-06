@@ -74,8 +74,9 @@ void DubliProcessor::applyValues (const PresetValues& values)
         parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
     }
 
-    // A restored session must not inherit a note from before it loaded.
-    engine.flush (hostSink);
+    // A loaded preset must not inherit a note from before it loaded. This runs
+    // on the message thread, so the audio thread ends the note.
+    engine.requestFlush();
 }
 
 void DubliProcessor::handleCommand (const ShellCommand& command)
@@ -196,9 +197,9 @@ void DubliProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void DubliProcessor::releaseResources()
 {
-    // Nothing can be sent through the host bus from here, but the engine must
-    // forget any sounding note so the next session starts clean.
-    engine.flush (hostSink);
+    // Nothing can be sent through the host bus from here. The next block, or
+    // the next prepareToPlay(), ends any sounding note.
+    engine.requestFlush();
     monitorSynth.allNotesOff();
 }
 
@@ -215,6 +216,21 @@ void DubliProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const auto numChannels = buffer.getNumChannels();
 
     engine.setParams (params);
+
+    // Stopping the transport ends a held note, so nothing hangs in a host that
+    // stops calling us or records only while playing.
+    if (auto* playHead = getPlayHead())
+    {
+        if (const auto position = playHead->getPosition())
+        {
+            const auto playing = position->getIsPlaying();
+
+            if (wasPlaying && ! playing)
+                engine.requestFlush();
+
+            wasPlaying = playing;
+        }
+    }
 
     // Mono-sum for analysis without touching the buffer, which stays intact
     // for the dry pass-through below.
@@ -258,9 +274,20 @@ void DubliProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juc
     // plugin is re-enabled.
     midiMessages.clear();
 
-    hostSink.beginBlock (&midiMessages, samplesProcessed, buffer.getNumSamples());
-    engine.flush (hostSink);
-    samplesProcessed += buffer.getNumSamples();
+    const auto numSamples = buffer.getNumSamples();
+
+    // A bypassed engine ends its notes, including any carried over a
+    // re-prepare, and reads no audio, so silence is enough.
+    auto params = readParams();
+    params.bypass = true;
+    engine.setParams (params);
+
+    monoScratch.setSize (1, numSamples, false, false, true);
+    monoScratch.clear();
+
+    hostSink.beginBlock (&midiMessages, samplesProcessed, numSamples);
+    engine.process (monoScratch.getReadPointer (0), numSamples, samplesProcessed, hostSink);
+    samplesProcessed += numSamples;
 
     monitorSynth.allNotesOff();
 }
@@ -289,8 +316,9 @@ void DubliProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
 
-    // A restored session must not inherit a note from before it loaded.
-    engine.flush (hostSink);
+    // A restored session must not inherit a note from before it loaded. Hosts
+    // call this from any thread, so the audio thread ends the note.
+    engine.requestFlush();
 }
 
 } // namespace dubli

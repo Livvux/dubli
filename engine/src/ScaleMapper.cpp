@@ -313,7 +313,12 @@ int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut)
 
 int ScaleMapper::flush (MidiEvent* out, int maxOut) noexcept
 {
-    const auto produced = releaseHeld (out, maxOut, 0, 0);
+    auto produced = releaseHeld (out, maxOut, 0, 0);
+
+    // reset() forgets the bend, so the synth must hear it go back to centre.
+    if (lastEmittedBend != centreBend)
+        produced = appendBend (out, maxOut, produced, centreBend, 0);
+
     reset();
     return produced;
 }

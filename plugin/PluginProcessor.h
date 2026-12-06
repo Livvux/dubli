@@ -143,6 +143,7 @@ private:
 
     juce::AudioBuffer<float> monoScratch;
     int64_t samplesProcessed = 0;
+    bool    wasPlaying = false;
 };
 
 } // namespace dubli

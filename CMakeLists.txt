@@ -42,4 +42,8 @@ if(DUBLI_BUILD_PLUGIN)
 
     add_subdirectory(plugin)
     add_subdirectory(app)
+
+    if(DUBLI_BUILD_TESTS)
+        add_subdirectory(tests/plugin)
+    endif()
 endif()

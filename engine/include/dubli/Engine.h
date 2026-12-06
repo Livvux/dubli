@@ -11,6 +11,8 @@
 #include "dubli/TripleBuffer.h"
 #include "dubli/Types.h"
 
+#include <array>
+#include <atomic>
 #include <vector>
 
 namespace dubli
@@ -28,7 +30,8 @@ public:
     /** @param estimator must outlive the engine */
     explicit Engine (PitchEstimator& estimator);
 
-    /** Call while stopped. Allocates the working buffers. */
+    /** Call while stopped. Allocates the working buffers. A note still
+        sounding from before is ended at the start of the next process(). */
     void prepare (double sampleRate, int maxBlockSize);
 
     void setParams (const EngineParams& newParams) noexcept;
@@ -37,8 +40,12 @@ public:
     /** Processes one block of mono audio and sends MIDI to the sink. */
     void process (const float* mono, int numSamples, int64_t startSample, MidiEventSink& sink) noexcept;
 
-    /** Ends every sounding note. Call on stop, bypass, device or preset change. */
+    /** Ends every sounding note now. Only call it from the thread that calls
+        process(), or while process() cannot run. */
     void flush (MidiEventSink& sink) noexcept;
+
+    /** Any thread: ends every sounding note at the start of the next process(). */
+    void requestFlush() noexcept { flushRequested.store (true, std::memory_order_release); }
 
     /** Latest snapshot for the UI. Returns false when nothing new was published. */
     bool readTelemetry (Telemetry& out) noexcept;
@@ -66,6 +73,15 @@ private:
     std::vector<PitchEstimate> estimates;
     std::vector<TrackerEvent>  trackerEvents;
     std::vector<MidiEvent>     midiEvents;
+
+    /** Note-offs and a bend reset carried over a prepare(). */
+    std::array<MidiEvent, ScaleMapper::maxChordNotes + 1> pendingEvents {};
+    int pendingCount = 0;
+
+    std::atomic<bool> flushRequested { false };
+
+    /** Where flush() stamps its events: the current or next block's start. */
+    int64_t flushSample = 0;
 
     double sampleRate   = 48000.0;
     int    maxBlockSize = 512;
