@@ -16,7 +16,8 @@
 // - Onset F1: the same without the pitch condition. False/min: note-ons no
 //   reference onset accounts for. Repeats: notes sung again on the same pitch.
 // - Right note: share of annotated note time the engine holds that note.
-// - Median note-on delay, split into starts after silence and legato changes.
+// - Median note-on delay, split into starts after silence and legato changes,
+//   and median note-off delay.
 // - Frame scores against the F0 annotation, at the centre of the window that
 //   produced each estimate: raw pitch (50 cents), chroma, octave errors.
 // - Ceilings: annotator 2 against annotator 1, and the annotated F0 rounded.
@@ -628,6 +629,18 @@ int main (int argc, char** argv)
     };
 
     const auto delay = median (delays);
+
+    // Median note-off delay over notes matched on onset and pitch.
+    std::vector<double> offDelays;
+
+    for (const auto& track : tracks)
+    {
+        const auto matched = match (track.refA1, track.est, delay, true);
+
+        for (std::size_t r = 0; r < matched.size(); ++r)
+            if (matched[r] >= 0)
+                offDelays.push_back (track.est[static_cast<std::size_t> (matched[r])].offset - track.refA1[r].offset);
+    }
     Counts dev, holdout, human, oracle, againstA2;
 
     for (const auto& track : tracks)
@@ -686,9 +699,9 @@ int main (int argc, char** argv)
     all.add (holdout);
 
     std::printf ("block %d, bend %d, onset tolerance %.0f ms, %zu tracks; median note-on delay %.1f ms"
-                 " (from silence %.1f ms, legato %.1f ms)\n",
+                 " (from silence %.1f ms, legato %.1f ms), note-off delay %.1f ms\n",
                  blockSize, bend, 1000.0 * onsetToleranceSeconds, tracks.size(),
-                 1000.0 * delay, 1000.0 * median (fromSilence), 1000.0 * median (legato));
+                 1000.0 * delay, 1000.0 * median (fromSilence), 1000.0 * median (legato), 1000.0 * median (offDelays));
     print ("dev", dev);
     print ("holdout", holdout);
     print ("all", all);
