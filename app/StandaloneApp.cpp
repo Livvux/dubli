@@ -73,7 +73,7 @@ StandaloneApp::StandaloneApp()
 
     setOpaque (true);
 
-    auto* editor = processor.createEditor();
+    editor = processor.createEditor();
     addAndMakeVisible (editor);
 
     deviceManager.addChangeListener (this);
@@ -133,7 +133,7 @@ StandaloneApp::~StandaloneApp()
 
 void StandaloneApp::resized()
 {
-    if (auto* editor = processor.getActiveEditor())
+    if (editor != nullptr)
         editor->setBounds (getLocalBounds());
 }
 

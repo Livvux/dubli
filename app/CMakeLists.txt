@@ -29,8 +29,11 @@ if(WIN32)
     # juce_add_gui_app has no NEEDS_WEBVIEW2 option, so JUCE does not link
     # WebView2 for this target the way it does for the plugin. The editor uses
     # juce::WebBrowserComponent, which needs those headers on Windows, so ask
-    # for the package and link it by hand. The static-linking define arrives
-    # from the Dubli target, which declares it PUBLIC.
+    # for the package and link it by hand. JUCE keeps its find module in its
+    # own CMake directory, which is not on the module path down here. The
+    # static-linking define arrives from the Dubli target, which declares it
+    # PUBLIC.
+    list(APPEND CMAKE_MODULE_PATH "${juce_SOURCE_DIR}/extras/Build/CMake")
     find_package(WebView2 REQUIRED)
     target_link_libraries(DubliApp PRIVATE juce::juce_webview2)
 endif()

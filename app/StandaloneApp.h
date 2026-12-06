@@ -61,6 +61,11 @@ private:
 
     DubliProcessor processor;
 
+    /** The editor is created by hand here rather than by a plugin host, so this
+        is the pointer resized() must use: the processor's own active-editor
+        pointer is only set by host wrappers. */
+    juce::AudioProcessorEditor* editor = nullptr;
+
     juce::AudioDeviceManager deviceManager;
 
     juce::AudioBuffer<float> workBuffer;
