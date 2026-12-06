@@ -42,7 +42,7 @@ annotations. The dataset is not in this repo. Each take is peak-normalised to
 −6 dBFS and run chromatic, monophonic, defaults otherwise, scored against
 annotator 1.
 
-This is real voice, but not Lucas's consented takes through the Scarlett, so
+This is real voice, but not the maintainer's consented takes through the Scarlett, so
 it is not the Q1 gate in [parity.md](parity.md), and there is no Dubler 2
 figure to compare with.
 
@@ -97,3 +97,59 @@ the annotated note end.
   note at the peaks.
 - `dubli_bench` latency is unchanged in every rate and block size above; CPU
   3.6–3.9 % of one core on the same machine.
+
+### Where the false notes come from
+
+Every note-on that no annotated onset accounts for (2943, 216 per minute),
+sorted by where it falls in the annotated note it lands in:
+
+| Where | Share | What it is |
+|---|---|---|
+| First 150 ms of a note | 56 % | The engine named a note while the voice was still sliding into pitch or sounding a consonant, then corrected it. 35 % are the correction itself, the right note arriving late. |
+| Just before or after a note | 13 % | Early or late starts outside the 50 ms window |
+| Middle of a note | 15 % | Fragments: vibrato and wavering intonation |
+| Last 100 ms of a note | 12 % | The glide into the next note |
+| In silence | 4 % | Breath and noise |
+
+Only 429 of the 2237 annotated notes start on time with the right note and
+nothing else; 754 start with one or two wrong notes before the right one.
+
+Waiting longer before a note starts trades this against latency. Dev singers,
+start tolerance and settling time varied, everything else as shipped; the
+latency is over all takes:
+
+| Start needs | From silence | False/min | Note F1 | Right note |
+|---|---|---|---|---|
+| 2 hops within 70 cents (shipped) | 6.2 ms | 201 | 31.3 | 71.4 % |
+| 2 hops within 16 cents | 8.9 ms | 189 | 32.3 | — |
+| 4 hops | 15.1 ms | 172 | 33.2 | 72.9 % |
+| 8 hops | 30.7 ms | 146 | 33.3 | 74.0 % |
+| 14 hops within 30 cents | 69.8 ms | 117 | 18.7 | 69.7 % |
+
+No setting removes the wrong first notes at the shipped latency, so the
+tracker is unchanged in `v0.1.0-alpha.4`.
+
+### One take of your own
+
+`build/tests/dubli_accuracy <take.wav>` prints the notes the engine forms from
+a 16-bit WAV file, for takes whose notes are known by design: the same note
+sung again ("da-da"), semitone steps sung legato, one slow slide, one long note
+with vibrato.
+
+## The app on a real device — 2026-12-06
+
+The release app on the reference Mac, Scarlett 2i2 at 48 kHz and 64 samples,
+default settings (C minor, bend 2). vocadito take 3 (21.7 s) was played into
+the interface's loopback input, so the audio went through CoreAudio and the
+app's real-time path but not through a microphone or a converter.
+
+| | Notes | Pitch bends | Left open | Malformed |
+|---|---|---|---|---|
+| Virtual CoreMIDI port | 84 | 5120 | 0 | 0 |
+| Saved `.mid` take | 84 | 5120 | 0 | 0 |
+| `dubli_accuracy` on the file (chromatic, 44.1 kHz) | 86 | — | — | — |
+
+60 of the 84 live note starts fall within 15 ms of a start in the offline run;
+the rest differ because the app snapped to C minor and resampled the take.
+This says the app does what the engine does. It is not a latency figure and
+not tier V.
