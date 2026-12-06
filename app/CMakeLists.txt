@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
+# Without a microphone usage description macOS hands the app silence from
+# every input, with no prompt and no error.
 juce_add_gui_app(DubliApp
     PRODUCT_NAME "Dubli"
-    COMPANY_NAME "Dubli")
+    COMPANY_NAME "Dubli"
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Dubli listens to your voice or instrument to turn it into MIDI notes. Audio stays on this computer.")
 
 target_sources(DubliApp PRIVATE
     Main.cpp
