@@ -119,16 +119,18 @@ export async function createWebBackend(): Promise<Backend> {
     }
   }
 
+  /** A port can disappear at any moment, and sending to it then throws. */
+  const sendToPort = (message: number[]) => {
+    try {
+      midiOutput?.send(message);
+    } catch {
+      midiOutput = null;
+    }
+  };
+
   const releasePort = () => {
-    if (midiOutput === null) return;
-
-    for (const key of sounding) {
-      midiOutput.send([0x80 | (key >> 8), key & 0x7f, 0]);
-    }
-
-    for (const channel of bentChannels) {
-      midiOutput.send([0xe0 | channel, 0x00, 0x40]);
-    }
+    for (const key of sounding) sendToPort([0x80 | (key >> 8), key & 0x7f, 0]);
+    for (const channel of bentChannels) sendToPort([0xe0 | channel, 0x00, 0x40]);
 
     sounding.clear();
     bentChannels.clear();
@@ -157,7 +159,7 @@ export async function createWebBackend(): Promise<Backend> {
 
       // Sent at once: the block has already happened, so any timestamp would
       // only add latency.
-      midiOutput?.send([status, data1, data2]);
+      sendToPort([status, data1, data2]);
     }
   };
 
@@ -217,7 +219,7 @@ export async function createWebBackend(): Promise<Backend> {
     state.midiOutputs = ports.map((port) => ({ name: port.name ?? port.id, identifier: port.id }));
 
     // The chosen port may have been unplugged; say so rather than pretending.
-    if (midiOutput !== null && !midiAccess?.outputs.has(midiOutput.id)) openPort('');
+    if (midiOutput !== null && (midiOutput.state !== 'connected' || !midiAccess?.outputs.has(midiOutput.id))) openPort('');
     state.midiOutput = midiOutput?.id ?? '';
     state.midiNotice = midiNotice !== '' ? midiNotice : ports.length === 0 ? MIDI_NOTICES.noPorts : '';
 
