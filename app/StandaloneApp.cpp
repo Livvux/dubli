@@ -83,7 +83,11 @@ namespace
 // The port the app creates itself, so a DAW on the same Mac sees a "Dubli" MIDI
 // input without the IAC Driver. Windows has no virtual ports without a driver.
 const juce::String virtualPortId = "dubli-virtual";
-constexpr bool hasVirtualPort = JUCE_MAC != 0;
+#if JUCE_MAC
+constexpr bool hasVirtualPort = true;
+#else
+constexpr bool hasVirtualPort = false;
+#endif
 } // namespace
 
 StandaloneApp::StandaloneApp()
