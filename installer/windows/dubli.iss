@@ -5,9 +5,9 @@
 ;
 ;   ISCC.exe /DMyAppVersion=0.1.0-alpha.2 /DMyOutputDir=<repo>\dist dubli.iss
 ;
-; PrivilegesRequired=low means no administrator prompt: everything is installed
-; into the user's own profile, which is where the VST3 standard expects
-; per-user plugins.
+; PrivilegesRequired=none means no administrator prompt: everything is
+; installed into the user's own profile, which is where the VST3 standard
+; expects per-user plugins.
 
 #define MyAppName "Dubli"
 
@@ -26,7 +26,7 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppName}
 DefaultDirName={userpf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
-PrivilegesRequired=low
+PrivilegesRequired=none
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2
