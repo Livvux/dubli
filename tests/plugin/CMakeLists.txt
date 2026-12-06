@@ -21,3 +21,15 @@ target_compile_definitions(dubli_plugin_tests PRIVATE
 target_link_libraries(dubli_plugin_tests PRIVATE Dubli doctest::doctest)
 
 add_test(NAME dubli_plugin_tests COMMAND dubli_plugin_tests)
+
+# Reference renderer for the browser build's parity check (web/parity.sh).
+add_executable(dubli_render dubli_render.cpp)
+
+target_include_directories(dubli_render PRIVATE
+    ${CMAKE_SOURCE_DIR}/plugin
+    $<TARGET_PROPERTY:Dubli,INCLUDE_DIRECTORIES>)
+
+target_compile_definitions(dubli_render PRIVATE
+    $<TARGET_PROPERTY:Dubli,COMPILE_DEFINITIONS>)
+
+target_link_libraries(dubli_render PRIVATE Dubli)

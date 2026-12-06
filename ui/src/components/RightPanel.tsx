@@ -60,6 +60,7 @@ export function RightPanel({ params, state, send }: RightPanelProps) {
               aria-hidden="true"
             />
           </div>
+          {state?.midiNotice ? <div className="daw-note">{state.midiNotice}</div> : null}
         </div>
       )}
 
