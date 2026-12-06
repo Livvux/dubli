@@ -67,6 +67,14 @@ private:
     std::unique_ptr<juce::MidiOutput> output;
 };
 
+namespace
+{
+// The port the app creates itself, so a DAW on the same Mac sees a "Dubli" MIDI
+// input without the IAC Driver. Windows has no virtual ports without a driver.
+const juce::String virtualPortId = "dubli-virtual";
+constexpr bool hasVirtualPort = JUCE_MAC != 0;
+} // namespace
+
 StandaloneApp::StandaloneApp()
 {
     settings = std::make_unique<juce::PropertiesFile> (
@@ -277,6 +285,9 @@ void StandaloneApp::refreshMidiPorts()
 
     shell.midiOutputs.clear();
 
+    if (hasVirtualPort)
+        shell.midiOutputs.emplace_back ("Dubli (virtual port)", virtualPortId.toStdString());
+
     for (const auto& device : juce::MidiOutput::getAvailableDevices())
         shell.midiOutputs.emplace_back (device.name.toStdString(), device.identifier.toStdString());
 
@@ -368,13 +379,14 @@ void StandaloneApp::openMidiPort (const juce::String& identifier)
 {
     currentMidiIdentifier = identifier;
 
-    if (identifier.isEmpty())
-    {
-        midiSender->setOutput (nullptr);
-        return;
-    }
+    // Close the old port first: the virtual port cannot exist twice.
+    midiSender->setOutput (nullptr);
 
-    auto output = juce::MidiOutput::openDevice (identifier);
+    if (identifier.isEmpty())
+        return;
+
+    auto output = hasVirtualPort && identifier == virtualPortId ? juce::MidiOutput::createNewDevice ("Dubli")
+                                                                : juce::MidiOutput::openDevice (identifier);
 
     if (output == nullptr)
     {
@@ -382,7 +394,6 @@ void StandaloneApp::openMidiPort (const juce::String& identifier)
         // retried silently on every launch.
         std::cerr << "[dubli] could not open MIDI port: " << identifier << std::endl;
         currentMidiIdentifier.clear();
-        midiSender->setOutput (nullptr);
         return;
     }
 
@@ -599,7 +610,8 @@ void StandaloneApp::loadSettings()
 
     processor.shellState().calibrated = settings->getBoolValue ("calibrated", false);
 
-    openMidiPort (settings->getValue ("midiOutput"));
+    // A first launch sends to the app's own port; a saved choice, even None, stays.
+    openMidiPort (settings->getValue ("midiOutput", hasVirtualPort ? virtualPortId : juce::String()));
 }
 
 } // namespace dubli
