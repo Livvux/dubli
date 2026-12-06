@@ -112,26 +112,6 @@ body {
   padding: 0 16px;
 }
 
-.traffic {
-  display: flex;
-  gap: 8px;
-}
-
-.traffic span {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #ff5f57;
-}
-
-.traffic span:nth-child(2) {
-  background: #febc2e;
-}
-
-.traffic span:nth-child(3) {
-  background: #28c840;
-}
-
 .brand {
   display: flex;
   align-items: center;

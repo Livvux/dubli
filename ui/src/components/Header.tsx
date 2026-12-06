@@ -16,12 +16,6 @@ const TABS: { id: Tab; label: string }[] = [
 export function Header({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
   return (
     <header className="header">
-      <div className="traffic" aria-hidden="true">
-        <span />
-        <span />
-        <span />
-      </div>
-
       <div className="brand">
         <svg
           className="brand-mark"

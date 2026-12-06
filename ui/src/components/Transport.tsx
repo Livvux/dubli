@@ -93,8 +93,9 @@ export function Transport({ params, state, telemetry, send }: TransportProps) {
 
         <button
           type="button"
-          className="round primary"
+          className={`round ${bypassed ? '' : 'primary'}`}
           aria-label="Enable detection"
+          aria-pressed={!bypassed}
           title="Enable detection"
           onClick={() => bypass?.setValue(false)}
         >
@@ -105,8 +106,9 @@ export function Transport({ params, state, telemetry, send }: TransportProps) {
 
         <button
           type="button"
-          className="round"
+          className={`round ${bypassed ? 'primary' : ''}`}
           aria-label="Stop detection"
+          aria-pressed={bypassed}
           title="Stop detection"
           onClick={() => bypass?.setValue(true)}
         >
