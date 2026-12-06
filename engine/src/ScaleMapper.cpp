@@ -11,6 +11,11 @@ namespace dubli
 
 namespace
 {
+// How long an anchored bend listens before it anchors. On the vocadito takes
+// 100, 200 and 300 ms left a median 31, 21 and 17 cents of bend on held notes
+// with a 30-cent dead zone, against 48 unanchored; 200 ms is the trade against
+// a bend sung right after the note starts, which this window ignores.
+constexpr double anchorSettleSeconds = 0.2;
 /** The note reached by moving `offset` scale steps from `index`, carrying
     octaves as needed. */
 int scaleStep (const ScaleDefinition& scale, int root, int index, int offset) noexcept
@@ -33,6 +38,7 @@ void ScaleMapper::prepare (double sampleRate, int hopSize)
 {
     const auto hopSeconds = static_cast<double> (hopSize > 0 ? hopSize : 128) / sampleRate;
     bendSmoothingCoeff = static_cast<float> (1.0 - std::exp (-hopSeconds / 0.010));
+    anchorSettleHops   = std::max (2, static_cast<int> (std::lround (anchorSettleSeconds / hopSeconds)));
 
     reset();
 }
@@ -44,6 +50,8 @@ void ScaleMapper::reset() noexcept
     bendReference    = centreNote;
     smoothedBend     = 0.0f;
     anchorSemitones  = 0.0f;
+    anchorSum        = 0.0f;
+    anchorHops       = 0;
     lastEmittedBend  = centreBend;
 }
 
@@ -266,7 +274,9 @@ int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut)
             // where the voice settled as the note's centre, so a singer who
             // sits a little off the grid sends no bend until they move.
             smoothedBend    = 0.0f;
-            anchorSemitones = settings.bendAnchor ? transposed - static_cast<float> (bendReference) : 0.0f;
+            anchorSemitones = 0.0f;
+            anchorSum       = 0.0f;
+            anchorHops      = 0;
 
             if (lastEmittedBend != centreBend)
             {
@@ -311,7 +321,21 @@ int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut)
                                   + static_cast<float> (settings.transpose)
                                   + 12.0f * static_cast<float> (settings.octaveShift);
 
-            auto target = transposed - static_cast<float> (bendReference) - anchorSemitones;
+            const auto deviation = transposed - static_cast<float> (bendReference);
+
+            // An anchored bend first learns where the voice settles, at centre,
+            // so the scoop into the note is not mistaken for its pitch.
+            if (settings.bendAnchor && anchorHops < anchorSettleHops)
+            {
+                // Only the second half counts: the first is usually the scoop.
+                if (++anchorHops > anchorSettleHops / 2)
+                {
+                    anchorSum += deviation;
+                    anchorSemitones = anchorSum / static_cast<float> (anchorHops - anchorSettleHops / 2);
+                }
+            }
+
+            auto target = settings.bendAnchor && anchorHops < anchorSettleHops ? 0.0f : deviation - anchorSemitones;
 
             if (std::fabs (target) * 100.0f < settings.bendDeadZoneCents)
                 target = 0.0f;
