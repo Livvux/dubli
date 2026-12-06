@@ -11,6 +11,7 @@ namespace
 {
 constexpr float pi = 3.14159265358979323846f;
 constexpr float butterworthQ = 0.70710678f;
+constexpr float maxSample = 1.0e4f;   // +80 dBFS: no real signal, but its square still fits a float
 } // namespace
 
 void InputConditioner::prepare (double newSampleRate, int)
@@ -78,6 +79,11 @@ void InputConditioner::process (float* samples, int numSamples, const EnginePara
     for (int i = 0; i < numSamples; ++i)
     {
         auto x = samples[i] * gain;
+
+        // A host can hand over NaN, infinity or garbage far past full scale.
+        // Let in once, it stays in the filter and the level followers for good.
+        if (! (std::fabs (x) < maxSample))
+            x = 0.0f;
 
         const auto y = b0 * x + z1;
         z1 = b1 * x - a1 * y + z2;

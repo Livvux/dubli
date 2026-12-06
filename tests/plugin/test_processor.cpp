@@ -9,6 +9,7 @@
 #include "alloc_counter.h"
 #include "signals.h"
 
+#include <algorithm>
 #include <thread>
 #include <vector>
 
@@ -222,4 +223,74 @@ TEST_CASE ("the monitor synth is silent when switched back on after a note ended
     rig.block();
 
     CHECK (rig.audio.getMagnitude (0, 0, blockSize) < 1.0e-4f);
+}
+
+TEST_CASE ("a mono input on a stereo output ignores the spare channel's garbage")
+{
+    for (const auto bypassed : { false, true })
+    {
+        Rig rig;
+
+        juce::AudioProcessor::BusesLayout layout;
+        layout.inputBuses.add (juce::AudioChannelSet::mono());
+        layout.outputBuses.add (juce::AudioChannelSet::stereo());
+        REQUIRE (rig.processor.setBusesLayout (layout));
+
+        auto ons = 0;
+
+        // Hosts leave whatever was in memory in the channel that has no input.
+        for (int i = 0; i < 40; ++i)
+        {
+            rig.audio.clear();
+
+            for (int s = 0; s < blockSize; ++s)
+            {
+                rig.audio.setSample (0, s, rig.tone[static_cast<std::size_t> (i * blockSize + s)]);
+                rig.audio.setSample (1, s, (s % 2 == 0) ? 0.9f : -0.9f);
+            }
+
+            juce::MidiBuffer midi;
+
+            if (bypassed)
+                rig.processor.processBlockBypassed (rig.audio, midi);
+            else
+                rig.processor.processBlock (rig.audio, midi);
+
+            ons += count (midi).ons;
+
+            REQUIRE (std::equal (rig.audio.getReadPointer (0), rig.audio.getReadPointer (0) + blockSize,
+                                 rig.audio.getReadPointer (1)));
+        }
+
+        CAPTURE (bypassed);
+        CHECK (ons == (bypassed ? 0 : 1));
+    }
+}
+
+TEST_CASE ("state that is not Dubli's is ignored and the next save still works")
+{
+    DubliProcessor processor;
+
+    auto* gain = processor.apvts.getParameter ("inputGainDb");
+    REQUIRE (gain != nullptr);
+    gain->setValueNotifyingHost (gain->convertTo0to1 (12.0f));
+
+    juce::MemoryBlock foreign;
+    juce::AudioProcessor::copyXmlToBinary (juce::XmlElement ("SomeOtherPlugin"), foreign);
+    processor.setStateInformation (foreign.getData(), static_cast<int> (foreign.getSize()));
+
+    const char garbage[] = "not a state at all";
+    processor.setStateInformation (garbage, static_cast<int> (sizeof (garbage)));
+
+    CHECK (gain->convertFrom0to1 (gain->getValue()) == doctest::Approx (12.0f));
+
+    juce::MemoryBlock saved;
+    processor.getStateInformation (saved);
+    CHECK (saved.getSize() > 0);
+
+    DubliProcessor restored;
+    restored.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+
+    auto* restoredGain = restored.apvts.getParameter ("inputGainDb");
+    CHECK (restoredGain->convertFrom0to1 (restoredGain->getValue()) == doctest::Approx (12.0f));
 }

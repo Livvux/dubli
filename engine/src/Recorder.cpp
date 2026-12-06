@@ -14,7 +14,6 @@ Recorder::Recorder (int queueCapacity)
 void Recorder::start (double newSampleRate)
 {
     sampleRate = newSampleRate;
-    recording  = true;
     dropped    = 0;
     origin     = -1;
 
@@ -25,6 +24,9 @@ void Recorder::start (double newSampleRate)
     while (queue.pop (discarded))
     {
     }
+
+    // Last, so the first events of the new take are not discarded above.
+    recording = true;
 }
 
 void Recorder::stop() noexcept
@@ -34,12 +36,12 @@ void Recorder::stop() noexcept
 
 bool Recorder::record (const MidiEvent& event) noexcept
 {
-    if (! recording)
+    if (! isRecording())
         return false;
 
     if (! queue.push (event))
     {
-        ++dropped;
+        dropped.fetch_add (1, std::memory_order_relaxed);
         return false;
     }
 

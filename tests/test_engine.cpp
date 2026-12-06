@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <vector>
 
 using namespace dubli;
@@ -458,4 +459,38 @@ TEST_CASE ("a block larger than the prepared size is handled")
 
     CHECK (countOns (sink.events) == 1);
     CHECK (countOffs (sink.events) == 1);
+}
+
+TEST_CASE ("broken samples from the host do not stop detection for good")
+{
+    const auto nan = std::numeric_limits<float>::quiet_NaN();
+    const auto inf = std::numeric_limits<float>::infinity();
+
+    for (const auto bad : { nan, inf, -inf, 1.0e30f })
+    {
+        AdaptiveYinEstimator estimator;
+        Engine engine (estimator);
+        engine.prepare (sampleRate, blockSize);
+        engine.setParams (chromaticParams());
+
+        // One block of garbage in the middle of a note, then a second note.
+        auto audio = makeToneThenSilence (220.0, 24000, 96000);
+        std::fill (audio.begin() + 12000, audio.begin() + 12064, bad);
+        dubli::test::addVoiceLike (audio, 60000, 24000, sampleRate, 330.0, 0.3f);
+
+        CollectingSink sink;
+        runAudio (engine, audio, sink);
+
+        CAPTURE (bad);
+        CHECK (countOns (sink.events) == countOffs (sink.events));
+
+        const auto notes = noteNumbers (sink.events);
+        REQUIRE (! notes.empty());
+        CHECK (notes.back() == 64);   // E4
+
+        Telemetry telemetry;
+        REQUIRE (engine.readTelemetry (telemetry));
+        CHECK (std::isfinite (telemetry.rmsDb));
+        CHECK_FALSE (telemetry.gateOpen);
+    }
 }

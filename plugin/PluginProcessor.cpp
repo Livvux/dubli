@@ -201,12 +201,23 @@ void DubliProcessor::releaseResources()
     monitorSynth.allNotesOff();
 }
 
+void DubliProcessor::spreadMonoInput (juce::AudioBuffer<float>& buffer) const noexcept
+{
+    // The standalone hands over fewer channels than the bus layout names.
+    const auto numInputs = std::max (1, std::min (getTotalNumInputChannels(), buffer.getNumChannels()));
+
+    for (int ch = numInputs; ch < buffer.getNumChannels(); ++ch)
+        buffer.copyFrom (ch, 0, buffer, 0, 0, buffer.getNumSamples());
+}
+
 void DubliProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
 
     // Nothing consumes incoming MIDI, so only generated events reach the host.
     midiMessages.clear();
+
+    spreadMonoInput (buffer);
 
     const auto params   = readParams();
     const auto monitor  = readMonitorSettings();
@@ -276,6 +287,7 @@ void DubliProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juc
     // sounding when the bypass began must still end, or it hangs until the
     // plugin is re-enabled.
     midiMessages.clear();
+    spreadMonoInput (buffer);
 
     const auto numSamples = buffer.getNumSamples();
 
@@ -316,7 +328,8 @@ void DubliProcessor::getStateInformation (juce::MemoryBlock& destData)
 
 void DubliProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+    // Anything else would replace every setting with its default.
+    if (auto xml = getXmlFromBinary (data, sizeInBytes); xml != nullptr && xml->hasTagName (apvts.state.getType()))
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
 
     // A restored session must not inherit a note from before it loaded. Hosts

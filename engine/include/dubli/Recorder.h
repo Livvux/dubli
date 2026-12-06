@@ -5,6 +5,7 @@
 #include "dubli/SpscQueue.h"
 #include "dubli/Types.h"
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -27,7 +28,7 @@ public:
     void start (double sampleRate);
 
     void stop() noexcept;
-    bool isRecording() const noexcept { return recording; }
+    bool isRecording() const noexcept { return recording.load (std::memory_order_relaxed); }
 
     /** Audio thread. Returns false when the queue is full. */
     bool record (const MidiEvent& event) noexcept;
@@ -43,7 +44,7 @@ public:
     bool writeToFile (const std::string& path) const;
 
     std::size_t getEventCount() const noexcept { return writer.getEventCount(); }
-    int getDroppedCount() const noexcept { return dropped; }
+    int getDroppedCount() const noexcept { return dropped.load (std::memory_order_relaxed); }
 
 private:
     SpscQueue<MidiEvent> queue;
@@ -51,8 +52,9 @@ private:
 
     double sampleRate = 48000.0;
     std::int64_t origin = -1;   ///< sample position of the take's first event
-    bool   recording  = false;
-    int    dropped    = 0;
+    // Both are shared between the audio and the message thread.
+    std::atomic<bool> recording { false };
+    std::atomic<int>  dropped   { 0 };
 };
 
 } // namespace dubli

@@ -104,8 +104,8 @@ StandaloneApp::StandaloneApp()
 
     setOpaque (true);
 
-    editor = processor.createEditor();
-    addAndMakeVisible (editor);
+    editor.reset (processor.createEditor());
+    addAndMakeVisible (*editor);
 
     deviceManager.addChangeListener (this);
 
@@ -149,8 +149,6 @@ StandaloneApp::~StandaloneApp()
 {
     stopTimer();
 
-    // Save while the device is still open, or its name, rate, buffer and
-    // channels are never written.
     saveSettings();
 
     deviceManager.removeChangeListener (this);
@@ -228,7 +226,8 @@ void StandaloneApp::audioDeviceIOCallbackWithContext (const float* const* inputC
 
     for (int ch = 0; ch < channels; ++ch)
     {
-        if (inputChannelData != nullptr && inputChannelData[ch] != nullptr)
+        // An output-only device has no input channels at all.
+        if (ch < numInputChannels && inputChannelData[ch] != nullptr)
             std::copy (inputChannelData[ch], inputChannelData[ch] + numSamples, workBuffer.getWritePointer (ch));
         else
             workBuffer.clear (ch, 0, numSamples);
@@ -430,7 +429,7 @@ void StandaloneApp::applyDeviceSetup (const std::function<void (juce::AudioDevic
         std::cerr << "[dubli] device change failed: " << error << std::endl;
 
     refreshShellState();
-    saveSettings();
+    saveSettings (true);
 }
 
 void StandaloneApp::startRecording()
@@ -463,21 +462,17 @@ void StandaloneApp::stopRecording()
                                                        "*.mid");
 
     // Asynchronous, so the message thread is never blocked in a modal loop.
-    juce::Component::SafePointer<StandaloneApp> safe (this);
-
+    // The take is built now: a new one may start while the dialog is open.
     takeChooser->launchAsync (juce::FileBrowserComponent::saveMode
                                  | juce::FileBrowserComponent::canSelectFiles,
-                             [safe] (const juce::FileChooser& fc)
+                             [take = recorder.build()] (const juce::FileChooser& fc)
                              {
-                                 if (safe == nullptr)
-                                     return;
-
                                  const auto file = fc.getResult();
 
                                  if (file == juce::File{})
                                      return;
 
-                                 const auto written = safe->recorder.writeToFile (file.getFullPathName().toStdString());
+                                 const auto written = file.replaceWithData (take.data(), take.size());
 
                                  std::cerr << "[dubli] "
                                            << (written ? "saved take to " : "could not write ")
@@ -569,12 +564,14 @@ void StandaloneApp::handleCommand (const ShellCommand& command)
     }
 }
 
-void StandaloneApp::saveSettings()
+void StandaloneApp::saveSettings (bool withDevice)
 {
     if (settings == nullptr)
         return;
 
-    if (auto* device = deviceManager.getCurrentAudioDevice())
+    // Only a device the user picked is remembered. Saved at every quit, the
+    // fallback for an unplugged interface would replace it for good.
+    if (auto* device = withDevice ? deviceManager.getCurrentAudioDevice() : nullptr)
     {
         const auto setup = deviceManager.getAudioDeviceSetup();
         settings->setValue ("audioInputDevice", setup.inputDeviceName);

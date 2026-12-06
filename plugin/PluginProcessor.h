@@ -129,6 +129,10 @@ private:
     };
 
     void cacheParameterPointers();
+
+    /** A mono input on a stereo output: the host leaves garbage in the channel
+        that has no input, so the input goes there too, for both ears. */
+    void spreadMonoInput (juce::AudioBuffer<float>& buffer) const noexcept;
     void feedMonitor (const juce::MidiMessage& message) noexcept;
 
     AdaptiveYinEstimator estimator;

@@ -13,9 +13,8 @@ namespace dubli
 /** Collects MIDI events with their sample positions and writes a format-0
     Standard MIDI File.
 
-    Meant for the standalone recorder; the plugin lets the DAW record. A
-    note-on is only closed if a matching note-off was added, so flush the
-    engine before building. */
+    Meant for the standalone recorder; the plugin lets the DAW record. A note
+    with no note-off is ended at the last event of the file. */
 class SmfWriter
 {
 public:

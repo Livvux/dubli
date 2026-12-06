@@ -214,3 +214,18 @@ TEST_CASE ("long gaps need multi-byte delta times")
     REQUIRE (parsed.events.size() == 2);
     CHECK (parsed.events[1].sampleIndex == 28800);
 }
+
+TEST_CASE ("a note still sounding when the take stops is ended in the file")
+{
+    SmfWriter writer;
+    writer.addEvent (makeEvent (0,     0x90, 60, 100));
+    writer.addEvent (makeEvent (12000, 0x93, 64, 90));
+    writer.addEvent (makeEvent (24000, 0x80, 60, 0));
+
+    const auto parsed = parse (writer.build (sampleRate));
+
+    REQUIRE (parsed.events.size() == 4);
+    CHECK (parsed.events[3].status == 0x83);
+    CHECK (parsed.events[3].data1 == 64);
+    CHECK (parsed.events[3].sampleIndex == parsed.events[2].sampleIndex);
+}

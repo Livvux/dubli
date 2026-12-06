@@ -342,6 +342,8 @@ export async function createWebBackend(): Promise<Backend> {
   };
 
   window.addEventListener('pagehide', stopSounding);
+  // A processor that threw is silent from then on and will never send its note-offs.
+  node.onprocessorerror = releasePort;
   context.onstatechange = () => {
     if (context.state !== 'running') stopSounding();
   };

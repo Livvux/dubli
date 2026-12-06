@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <locale>
 #include <sstream>
 
 namespace dubli
@@ -114,12 +116,14 @@ std::vector<std::string> PresetStore::list() const
 
     std::error_code error;
 
-    for (const auto& entry : std::filesystem::directory_iterator (directory, error))
+    // Only the overloads that cannot throw: this runs in the plugin's
+    // constructor, inside the host.
+    for (std::filesystem::directory_iterator entry (directory, error), end; ! error && entry != end; entry.increment (error))
     {
-        if (! entry.is_regular_file())
+        if (! entry->is_regular_file (error))
             continue;
 
-        const auto path = entry.path();
+        const auto path = entry->path();
 
         if (path.extension() != extension)
             continue;
@@ -179,15 +183,13 @@ bool PresetStore::load (const std::string& name, PresetValues& values) const
         if (key.empty() || text.empty())
             continue;
 
-        try
-        {
-            values.emplace_back (key, std::stof (text));
-        }
-        catch (const std::exception&)
-        {
-            // A malformed line must not lose the rest of the preset.
-            continue;
-        }
+        // The host's locale may use a decimal comma; the file never does. A
+        // malformed line must not lose the rest of the preset.
+        std::istringstream parser (text);
+        parser.imbue (std::locale::classic());
+
+        if (float value = 0.0f; parser >> value && std::isfinite (value))
+            values.emplace_back (key, value);
     }
 
     return true;
@@ -202,6 +204,8 @@ bool PresetStore::save (const std::string& name, const PresetValues& values)
 
     if (! file.is_open())
         return false;
+
+    file.imbue (std::locale::classic());
 
     // First line is the display name, which may contain characters the file
     // name cannot.
