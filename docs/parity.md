@@ -1,0 +1,109 @@
+# Workflow parity with Dubler 2
+
+This file tracks Dubli against the workflows Vochlea documents for Dubler 2.
+Dubli implements each workflow independently. It copies no code, models,
+assets, branding or interface from Dubler 2, and it stays AGPL-3.0, offline and
+account-free.
+
+- **Baseline:** `main` at `1a0a795`, checked on 2026-12-06.
+- **Rows change** when a PR lands. Each PR updates its own rows.
+
+## How to read the evidence column
+
+A row counts as passing only with tier V or D evidence.
+
+| Tier | Meaning | Counts as a pass |
+|---|---|---|
+| S | Synthetic: unit tests, generated signals, validators (`pluginval`, `auval`), CI | No |
+| V | Real voice: a consented recording through a real microphone | Yes, for detection |
+| D | Real DAW: a person ran it in the named host, OS and version | Yes, for routing and capture |
+
+Status values: **Missing**, **Partial** (some of the behaviour exists),
+**Built** (the behaviour exists, with S evidence only), **Verified** (V or D
+evidence).
+
+## References
+
+Vochlea's public pages, read on 2026-12-06:
+
+| Key | Page |
+|---|---|
+| R-prod | <https://vochlea.com/products/dubler2> |
+| R-pitch | <https://vochlea.com/learn/using-pitch> |
+| R-key | <https://vochlea.com/learn/restricting-the-key> |
+| R-chords | <https://vochlea.com/learn/chords> |
+| R-trig | <https://vochlea.com/learn/how-to-add-triggers-dubler-2> |
+| R-dials | <https://vochlea.com/learn/control-dials> |
+| R-cap | <https://vochlea.com/learn/midi-capture> |
+| R-cal | <https://vochlea.com/learn/calibrating-your-mic-on-mac>, <https://vochlea.com/learn/calibrating-your-mic-on-windows> |
+| R-lat | <https://vochlea.com/tutorials/latency> |
+| R-daw | <https://vochlea.com/learn/categories/setting-up-with-your-daw>, with the FL Studio, Ableton Live and Logic Pro X guides and <https://vochlea.com/learn/setting-up-an-iac-driver-on-mac> |
+| R-task | The release brief for this work. Used where Vochlea's pages are silent, such as raw takes, saving trigger profiles and envelope smoothing. |
+
+## Melody and harmony
+
+| # | Workflow | Reference | Current status | Missing behaviour | Passing evidence |
+|---|---|---|---|---|---|
+| M1 | Guided mic calibration: pick device and channel, set gain into a target zone while singing, hold notes until a bar fills, recalibrate on demand | R-cal | **Missing.** Gain and gate are manual sliders. The standalone has a device, channel, sample-rate and buffer panel. | The guided flow, the level target, the held-note step, saving the result, and a way to recalibrate | None |
+| M2 | Stable monophonic note tracking, with an input-level and a stickiness control and an octave setting | R-pitch | **Built.** Adaptive multi-window YIN, onset detector, note tracker. Sensitivity, stabilisation and octave shift parameters. | Real-voice pitch and onset error figures | S: 135 doctest cases; ≤ 10 cents on generated tones from 60 to 1500 Hz |
+| M3 | Velocity that follows how hard you sing, or a fixed velocity | R-prod | **Built.** `fromLevel` and `fixed` velocity modes. | The level-to-velocity curve tuned on a real voice | S: note tracker tests |
+| M4 | Continuous pitch bend with a semitone range that matches the synth, on or off | R-pitch | **Built.** Bend range 0 to 12 semitones (0 is off), dead zone, 10 ms smoothing, bend under scale lock. | Real-voice check | S: scale mapper tests |
+| M5 | Note-anchored pitch bend: the bend stays at zero while a note is settled and only follows the voice once you bend away | R-pitch | **Missing.** | The whole mode, with a stickiness amount | None |
+| M6 | Manual key lock: root and scale from a list; out-of-key input snaps to the nearest in-key note | R-pitch, R-key | **Built.** 13 scales, snap with 15-cent hysteresis, the wheel and keyboard show the scale. | Clicking single notes on and off to make a custom note set | S: scale mapper tests |
+| M7 | Automatic key lock: a new setup detects the key from what you sing | R-key | **Missing.** | Key detection from sung notes and a mode that applies it | None |
+| M8 | Sing-to-learn note restriction: sing a phrase, see ranked key suggestions, apply a full scale or only the notes you sang, erase and retry | R-key, R-prod | **Missing.** | The learn take, the ranking, apply as scale or as subset, erase | None |
+| M9 | Chord presets: one chord per sung note from the key, triads by default | R-chords | **Partial.** Chord mode builds a triad, seventh, power chord or octave on every scale degree. | Preset sets that give each degree its own chord | S: scale mapper tests |
+| M10 | Chord voicings, a root bass note on or off, chords that follow the sung octave or sit at a fixed shift | R-chords | **Missing.** Chords are always voiced close around C4. | Voicing presets, bass toggle, follow or fixed octave | None |
+| M11 | Custom chords: pick a different chord for each in-key note | R-chords | **Missing.** | Per-degree chord choice, saved with the setup | None |
+| M12 | Chords on their own MIDI channel, apart from the melody | R-chords | **Missing.** Everything goes out on one channel. | A chord channel | None |
+
+## Beatbox and expression
+
+The design spec for v1 left beatbox and training out of scope. The release
+brief puts them back in.
+
+| # | Workflow | Reference | Current status | Missing behaviour | Passing evidence |
+|---|---|---|---|---|---|
+| B1 | Train percussion triggers: add a trigger, record up to 12 short takes, clear and retrain, rename | R-trig | **Missing.** | Feature extraction, a local classifier, the training flow | None |
+| B2 | Save, edit and load local percussion profiles | R-task | **Missing.** | A profile file format and the load and save flow | None |
+| B3 | Map each trigger to a MIDI note and channel, with dynamic or fixed velocity; the first trigger defaults to note 36 | R-trig, R-daw | **Missing.** | Per-trigger note, channel and velocity mode | None |
+| B4 | Pitch and triggers in the same take, each side switchable | R-cap, R-daw | **Missing.** | Running pitch and trigger detection side by side, two toggles | None |
+| B5 | Three trained vowel controls and an envelope, sent as four configurable MIDI CCs with an input range and an output range | R-dials, R-prod | **Missing.** | Vowel features, training, envelope follower, four CC mappings, smoothing | None |
+
+## Capture and routing
+
+| # | Workflow | Reference | Current status | Missing behaviour | Passing evidence |
+|---|---|---|---|---|---|
+| C1 | Live MIDI into a DAW from the plugin's MIDI output | R-prod | **Built.** VST3 and AU with a MIDI output bus. Known bug: note-offs from preset load, state restore and `releaseResources` are written from the message thread into the last block's MIDI buffer, so they race the audio thread or are lost. | The thread-safe flush; a person routing it in each host. Risk: Logic may not route MIDI out of an AU effect, which would need the standalone-plus-IAC path instead. | S: `pluginval` and `auval` pass. D: none. |
+| C2 | Standalone app to a DAW or an external MIDI device | R-daw | **Partial.** Picks an existing output port and keeps it by identifier. No virtual port is created, so on macOS the user needs the IAC Driver, and on Windows a loopback driver. Known bug: on a device stop the flushed note-offs never reach the MIDI port. | A virtual "Dubli" port where the OS allows it; the device-stop flush | S: queue tests only. D: none. |
+| C3 | Capture melodies, chords and triggers inside the DAW, without arming a track, starting and stopping with the transport | R-cap | **Missing** in the plugin. The standalone can record a `.mid` file through a save dialog, never exercised end to end. | A capture buffer in the plugin tied to transport state and tempo | None |
+| C4 | Keep the raw take and offer non-destructive cleanup (ghost notes, latency correction) | R-cap, R-task | **Missing.** | Raw take kept beside a cleaned view | None |
+| C5 | Key suggestions after a take: the key that fits what was sung, and the key that was set | R-cap | **Missing.** | Key fitting on the captured notes | None |
+| C6 | Drag a valid MIDI clip onto a track, or export it, at the DAW's tempo | R-cap | **Partial.** The standalone writes a format-0 file, verified by parsing it back. No drag. | Drag-out from the editor; tempo taken from the host | S: SMF round-trip test |
+| C7 | Per-host setup guides | R-daw | **Missing.** | FL Studio (macOS, Windows), Ableton Live, Logic Pro, plus IAC and loopback notes | None |
+
+## Quality gates
+
+| # | Gate | Reference | Current status | Missing behaviour | Passing evidence |
+|---|---|---|---|---|---|
+| Q1 | Pitch and onset error, trigger misses and false positives on consented real voice | R-task | **Missing.** Only generated signals have been used. | Consented recordings and a fixture runner | None |
+| Q2 | p50 and p95 input-to-MIDI latency and CPU at 44.1 and 48 kHz with 64, 128 and 256-sample buffers | R-task, R-lat | **Partial.** Engine latency is measured at 48 kHz and 64 samples only, from the gate opening, which hides block quantisation. CPU is measured at 48 kHz and 64 samples: 3.02 % of one core. | The full matrix, measured from the true onset | S: `dubli_bench` |
+| Q3 | No allocation, locks or I/O on the audio callback | R-task | **Built** for the engine. The plugin's `processBlock` calls `MidiBuffer::addEvent`, which can allocate. | A check that covers the shells | S: zero allocations over 10 s of engine processing |
+| Q4 | No stuck notes on bypass, transport stop, device change and unload | R-task | **Partial.** Bypass flushes inside the audio callback. The other paths have the bugs in C1 and C2. | Tests for each path, then the fix | S: bypass only |
+| Q5 | Packages: VST3, AU and app for macOS on Apple Silicon; VST3 and app for Windows x64 | R-task | **Partial.** `v0.1.0-alpha.1` (macOS zip) is the only published release. The README on `main` describes `v0.1.0-alpha.2`, which has no tag and no release. Windows builds come from CI; the job was still running at baseline after earlier installer failures. Nobody has run the Windows build. There is no macOS CI. | macOS CI, a Windows run by a person, release candidate packages | S: Windows CI engine tests pass |
+| Q6 | Clean install, upgrade and uninstall on both OSes | R-task | **Missing.** Per-user installers exist and are unvalidated. | Install, upgrade and uninstall checks | None |
+| Q7 | Code signing and notarisation | R-task | **Blocked.** This Mac has Apple Development and Apple Distribution identities only. Distributing outside the App Store needs Developer ID Application and Developer ID Installer certificates and a notarytool profile. No Windows signing certificate. | Credentials | None |
+| Q8 | Manual host passes: FL Studio on macOS and Windows, Ableton Live with VST3, Logic Pro with AU | R-task | **Missing.** Only FL Studio 2026 is installed on the reference Mac. | Host runs recorded with OS, host version and result | None |
+
+## Blocked checks
+
+These need something this machine or this account does not have.
+
+| Check | Needs |
+|---|---|
+| Q1 real-voice accuracy | Consented takes through the Scarlett 2i2 at 48 kHz: slow scales across the singer's range, repeated notes on one pitch, slides, quiet and loud phrases, a take with room noise, one with breath noise, a beatbox take with kick, snare and hi-hat, and sustained "a", "e" and "o" vowels |
+| Q8 FL Studio on Windows, Q5 Windows run, Q6 Windows install | A Windows x64 machine with FL Studio |
+| Q8 Ableton Live | An Ableton Live install (any edition that loads VST3) |
+| Q8 Logic Pro | A Logic Pro install |
+| Q7 macOS signing | Developer ID Application and Developer ID Installer certificates, and notary credentials. A signature also shows the certificate holder's name in a public release, which is the owner's decision. |
+| Q7 Windows signing | A code-signing certificate |
