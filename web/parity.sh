@@ -61,6 +61,7 @@ check "chromatic, monitor synth" scaleType=0 monitorSynth=1
 check "chords, major, bend legato" noteMode=1 chordType=1 scaleType=1 scaleRoot=2 legatoMode=1 bendRangeSemitones=12 monitorSynth=1
 check "stable, fixed velocity, channel 5" latencyMode=2 velocityMode=1 fixedVelocity=90 midiChannel=5 octaveShift=-1 transpose=3
 check "low latency, gain, gate, range" latencyMode=0 inputGainDb=6 gateThresholdDb=-55 hpfHz=120 pitchRangeLowHz=80 pitchRangeHighHz=900 sensitivity=0.9 stabilization=0.3
+check "anchored bend, wide dead zone" bendAnchor=1 bendDeadZoneCents=30 bendRangeSemitones=2
 check "bypass" bypass=1 scaleType=0
 
 exit $failed
