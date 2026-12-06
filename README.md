@@ -25,24 +25,29 @@ interface without the device panel.
 
 ## Status
 
-Milestones M0 to M3 are built. The current prerelease, `v0.1.0-alpha.2`, ships
+Milestones M0 to M3 are built. The current prerelease, `v0.1.0-alpha.4`, ships
 installers for macOS on Apple Silicon and for Windows on x64.
 
 | Milestone | State |
 |---|---|
 | M0 — spike | Done. JUCE 9.0.6 builds here, a WebView UI works inside the editor, and the device surface is measured. |
-| M1 — engine | Done. 135 tests, 1171 assertions; no allocation in the audio callback; about 3% of one core. |
+| M1 — engine | Done. 154 tests, 1214 assertions; no allocation in the audio callback; about 4% of one core. |
 | M2 — shells | Done. VST3, AU and a standalone app. `pluginval` and `auval` both pass. |
-| M3 — interface | Done. Six Playwright tests, and the handshake against the real backend is verified. |
+| M3 — interface | Done. 20 Playwright tests, and the handshake against the real backend is verified. |
 | M4 — release | In progress: per-user installers for macOS and Windows, and a Windows CI workflow. Signed builds and an Intel Mac build are still missing. |
 
 Known gaps, in the order they matter:
 
 - **Windows is built but has never been run.** The Windows CI job compiles the
-  VST3 plugin and the standalone app and runs the engine's 135 tests, which
+  VST3 plugin and the standalone app and runs the engine's tests, which
   pass. Nobody has launched the plugin or the app on Windows.
-- **The engine has only ever seen synthetic signals.** Detection thresholds are
-  tuned against generated tones, not a human voice.
+- **Note detection is rough on real singing.** On the public vocadito dataset
+  the engine holds the right MIDI note 68.5 % of the time (two human
+  annotators agree 87 %) and adds 216 note-ons per minute that no sung note
+  accounts for, most of them a wrong first note while the voice is still
+  sliding into pitch. Nobody has compared it with Dubler 2, and the maintainer's
+  own takes through a microphone are still to be measured. Figures:
+  [`docs/measurements.md`](docs/measurements.md).
 - **The plugin has not been loaded in a DAW by a person.** It passes both
   validators and runs as a standalone app, but nobody has played it yet.
 - **No signed builds.** Both installers are unsigned, so macOS shows a
@@ -57,10 +62,10 @@ Installers and plain archives are on the [releases page](https://github.com/Livv
 
 | File | Platform | Contents |
 |---|---|---|
-| `Dubli-0.1.0-alpha.2-macos-arm64.pkg` | macOS, Apple Silicon | Installer: VST3, AU and the app |
-| `Dubli-0.1.0-alpha.2-windows-x64-setup.exe` | Windows, x64 | Installer: VST3 and the app |
-| `Dubli-0.1.0-alpha.2-macos-arm64.zip` | macOS, Apple Silicon | The same bundles, to install by hand |
-| `Dubli-0.1.0-alpha.2-windows-x64.zip` | Windows, x64 | The same binaries, to install by hand |
+| `Dubli-0.1.0-alpha.4-macos-arm64.pkg` | macOS, Apple Silicon | Installer: VST3, AU and the app |
+| `Dubli-0.1.0-alpha.4-windows-x64-setup.exe` | Windows, x64 | Installer: VST3 and the app |
+| `Dubli-0.1.0-alpha.4-macos-arm64.zip` | macOS, Apple Silicon | The same bundles, to install by hand |
+| `Dubli-0.1.0-alpha.4-windows-x64.zip` | Windows, x64 | The same binaries, to install by hand |
 
 Both installers install for the current user only, so no administrator prompt
 appears. They put the bundles here:
@@ -78,7 +83,7 @@ before you open it, and on the installed bundles if your DAW still refuses
 them:
 
 ```sh
-xattr -dr com.apple.quarantine Dubli-0.1.0-alpha.2-macos-arm64.pkg
+xattr -dr com.apple.quarantine Dubli-0.1.0-alpha.4-macos-arm64.pkg
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Dubli.vst3
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Dubli.component
 xattr -dr com.apple.quarantine ~/Applications/Dubli.app
@@ -149,7 +154,7 @@ docs/                   design spec, plan, screenshots and the demo clip
 The macOS installer is built from the artefacts in `build/`:
 
 ```sh
-installer/macos/build-pkg.sh 0.1.0-alpha.2
+installer/macos/build-pkg.sh 0.1.0-alpha.4
 ```
 
 The Windows installer is built by the `Windows` workflow, which also runs the
