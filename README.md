@@ -131,6 +131,45 @@ npm run build      # type-check and produce the single embedded page
 npm test           # Playwright smoke tests
 ```
 
+## In the browser
+
+The same engine also runs in a web page, with nothing to install: the C++
+engine is compiled to WebAssembly and runs in an AudioWorklet, with the same
+interface on top. It listens to the microphone, sends MIDI through Web MIDI and
+records takes to a MIDI file.
+
+- **Browsers:** Chrome, Edge and Firefox send MIDI. Safari has no Web MIDI, so
+  there it detects, plays the monitor synth and records, but cannot reach a DAW.
+- **Getting MIDI into a DAW:** a web page cannot create a MIDI port of its own,
+  so it sends to one the system already has. On macOS, open Audio MIDI Setup,
+  show the MIDI Studio, open the IAC Driver and tick *Device is online*. On
+  Windows, install [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html)
+  and add a port. Pick that port as Dubli's MIDI output and as the MIDI input of
+  a track in the DAW.
+- **Differences from the app:** the browser sets the sample rate and processes
+  128-sample blocks; the input pass-through starts off on the first visit,
+  because laptop speakers feed back into the microphone; presets and settings
+  are kept in the browser.
+
+Build it with [Emscripten](https://emscripten.org) and Node.js:
+
+```sh
+emcmake cmake -S . -B build-wasm -DDUBLI_BUILD_PLUGIN=OFF
+cmake --build build-wasm --target dubli_web    # writes ui/src/web/generated/dubli.wasm
+cd ui
+npm run build:web                              # static site in ui/dist-web
+npm run test:web                               # Playwright, fake microphone, Web MIDI
+```
+
+`web/parity.sh` renders an audio file through the real plugin processor and
+through the WebAssembly build with several settings and requires identical
+MIDI. It needs `dubli_render` from a native build and ffmpeg:
+
+```sh
+cmake --build build --target dubli_render
+web/parity.sh build voice.wav
+```
+
 ## Layout
 
 ```
@@ -139,6 +178,7 @@ engine/src/             implementation
 plugin/                 VST3 and AU plugin
 app/                    standalone app
 ui/                     the interface (React + TypeScript)
+web/                    the engine's WebAssembly build and its parity check
 tests/                  unit tests, fixtures, benchmark
 installer/macos/        script that builds the per-user .pkg
 installer/windows/      Inno Setup script for the per-user .exe installer

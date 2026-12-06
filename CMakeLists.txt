@@ -25,6 +25,10 @@ option(DUBLI_BUILD_PLUGIN "Build the VST3/AU plugin and the standalone app (need
 
 add_subdirectory(engine)
 
+if(EMSCRIPTEN)
+    add_subdirectory(web)
+endif()
+
 if(DUBLI_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)

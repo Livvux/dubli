@@ -31,9 +31,16 @@ export function App() {
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
   const [state, setState] = useState<ShellState | null>(null);
   const [tab, setTab] = useState<Tab>('play');
+  // The browser only starts audio after a click, and asks for the microphone then.
+  const [started, setStarted] = useState(import.meta.env.MODE !== 'web');
 
   useEffect(() => {
+    if (!started) {
+      return;
+    }
+
     let cancelled = false;
+    setError(null);
 
     createBackend()
       .then((created) => {
@@ -50,7 +57,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [started]);
 
   useEffect(() => {
     if (backend === null) {
@@ -70,6 +77,10 @@ export function App() {
       offState();
     };
   }, [backend]);
+
+  if (import.meta.env.MODE === 'web' && (!started || error !== null)) {
+    return <StartScreen error={error} onStart={() => (error === null ? setStarted(true) : window.location.reload())} />;
+  }
 
   if (error !== null) {
     return <div className="loading">{error}</div>;
@@ -185,4 +196,38 @@ function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
       ) : null}
     </div>
   );
+}
+
+function StartScreen({ error, onStart }: { error: string | null; onStart: () => void }) {
+  return (
+    <div className="loading start">
+      <div className="start-card">
+        <h1>Dubli</h1>
+        <p>Sing or play one note at a time and Dubli turns it into MIDI, here in the browser.</p>
+        {error !== null ? <div className="error-banner">{describeStartError(error)}</div> : null}
+        <button type="button" className="button primary" onClick={onStart}>
+          {error === null ? 'Start microphone' : 'Try again'}
+        </button>
+        <p className="start-small">
+          Audio stays on this device.{' '}
+          <a href="https://github.com/Livvux/dubli" target="_blank" rel="noreferrer">
+            Source code
+          </a>{' '}
+          (AGPL-3.0)
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function describeStartError(error: string): string {
+  if (/denied|NotAllowed/i.test(error)) {
+    return 'The microphone was blocked. Allow it for this site in the address bar, then try again.';
+  }
+
+  if (/NotFound|Requested device not found/i.test(error)) {
+    return 'No microphone was found. Connect one, then try again.';
+  }
+
+  return error;
 }

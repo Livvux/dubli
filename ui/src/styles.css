@@ -737,3 +737,31 @@ button:focus-visible {
   color: var(--warn);
   font-size: 13px;
 }
+
+/* ----------------------------------------------------------- web start */
+
+.start-card {
+  display: grid;
+  gap: 14px;
+  max-width: 420px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.start-card h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: 28px;
+}
+
+.start-card p {
+  margin: 0;
+}
+
+.start-small {
+  font-size: 12px;
+}
+
+.start-small a {
+  color: var(--accent);
+}

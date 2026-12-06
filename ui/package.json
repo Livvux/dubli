@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "playwright test"
+    "test": "playwright test",
+    "build:web": "tsc --noEmit && vite build --mode web",
+    "dev:web": "vite --mode web",
+    "preview:web": "vite preview --mode web",
+    "test:web": "playwright test -c playwright.web.config.ts"
   },
   "dependencies": {
     "react": "^19.0.0",

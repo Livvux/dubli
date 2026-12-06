@@ -41,6 +41,8 @@ export interface ShellState {
   scalePitchClasses: number[];
   /** False until the standalone input has been calibrated once. */
   calibrated: boolean;
+  /** Browser only: why MIDI cannot reach a DAW yet, when it cannot. */
+  midiNotice?: string;
 }
 
 export type Command =
@@ -86,7 +88,7 @@ export interface ComboParam {
 export type Param = SliderParam | ToggleParam | ComboParam;
 
 export interface Backend {
-  kind: 'juce' | 'mock';
+  kind: 'juce' | 'mock' | 'web';
   /** Every parameter the shell exposes, by id. */
   parameters: Map<string, Param>;
   /** Ids the interface asked for that the shell does not have. */
