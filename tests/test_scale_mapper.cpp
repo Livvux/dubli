@@ -366,6 +366,59 @@ TEST_CASE ("bend settles instead of spamming")
     CHECK (countBends (events) == settled);   // nothing further once it has settled
 }
 
+TEST_CASE ("an anchored bend stays centred where the voice settled and follows it away")
+{
+    ScaleMapper mapper;
+    mapper.prepare (48000.0, 128);
+
+    auto settings = chromaticSettings();
+    settings.bendAnchor = true;
+    mapper.setSettings (settings);
+
+    // The singer sits 30 cents sharp of C4, well outside the dead zone.
+    std::vector<MidiEvent> events;
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 60.3f), events);
+
+    for (int i = 0; i < 40; ++i)
+        run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 60.3f, i * 128), events);
+
+    CHECK (countBends (events) == 0);
+
+    // Bending up half a semitone from there bends by half a semitone.
+    for (int i = 40; i < 100; ++i)
+        run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 60.8f, i * 128), events);
+
+    REQUIRE (countBends (events) >= 1);
+    CHECK (bendValueOf (events.back()) == doctest::Approx (10240.0).epsilon (0.002));
+
+    // The next note recentres the bend and anchors afresh.
+    events.clear();
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 64.1f, 100 * 128), events);
+
+    for (int i = 101; i < 140; ++i)
+        run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 64.1f, i * 128), events);
+
+    REQUIRE (countBends (events) == 1);
+    const auto bend = std::find_if (events.begin(), events.end(), isBend);
+    CHECK (bendValueOf (*bend) == ScaleMapper::centreBend);
+}
+
+TEST_CASE ("without the anchor the same voice bends from the grid")
+{
+    ScaleMapper mapper;
+    mapper.prepare (48000.0, 128);
+    mapper.setSettings (chromaticSettings());
+
+    std::vector<MidiEvent> events;
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 60.3f), events);
+
+    for (int i = 0; i < 60; ++i)
+        run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 60.3f, i * 128), events);
+
+    REQUIRE (countBends (events) >= 1);
+    CHECK (bendValueOf (events.back()) > ScaleMapper::centreBend + 1000);
+}
+
 TEST_CASE ("a bend range of zero disables bend")
 {
     ScaleMapper mapper;

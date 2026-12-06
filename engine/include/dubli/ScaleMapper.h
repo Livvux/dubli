@@ -32,6 +32,7 @@ public:
         int       midiChannel        = 1;
         int       bendRangeSemitones = 2;
         float     bendDeadZoneCents  = 8.0f;
+        bool      bendAnchor         = false;
     };
 
     void prepare (double sampleRate, int hopSize);
@@ -74,6 +75,7 @@ private:
     int   lastSnappedNote = -1;
     int   bendReference   = 60;
     float smoothedBend    = 0.0f;
+    float anchorSemitones = 0.0f;   ///< where the voice sat against the note when it began
     int   lastEmittedBend = centreBend;
 };
 

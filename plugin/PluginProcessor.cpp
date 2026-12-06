@@ -145,6 +145,7 @@ EngineParams DubliProcessor::readParams() const noexcept
     params.legatoMode         = static_cast<LegatoMode> (whole (paramLegatoMode));
     params.bendRangeSemitones = whole (paramBendRangeSemitones);
     params.bendDeadZoneCents  = value (paramBendDeadZoneCents);
+    params.bendAnchor         = value (paramBendAnchor) > 0.5f;
     params.velocityMode       = static_cast<VelocityMode> (whole (paramVelocityMode));
     params.fixedVelocity      = whole (paramFixedVelocity);
     params.scaleRoot          = whole (paramScaleRoot);

@@ -57,6 +57,7 @@ const MOCK_PARAMETERS: MockParameterSpec[] = [
   { id: 'legatoMode', kind: 'combo', choices: ['Retrigger', 'Bend', 'Off'], initial: 0 },
   { id: 'bendRangeSemitones', kind: 'slider', min: 0, max: 12, initial: 2 },
   { id: 'bendDeadZoneCents', kind: 'slider', min: 0, max: 50, initial: 8 },
+  { id: 'bendAnchor', kind: 'toggle', initialOn: false },
   { id: 'velocityMode', kind: 'combo', choices: ['From level', 'Fixed'], initial: 0 },
   { id: 'fixedVelocity', kind: 'slider', min: 1, max: 127, initial: 100 },
   { id: 'scaleRoot', kind: 'combo', choices: NOTE_NAMES, initial: 0 },

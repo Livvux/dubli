@@ -43,6 +43,7 @@ void ScaleMapper::reset() noexcept
     lastSnappedNote  = -1;
     bendReference    = centreNote;
     smoothedBend     = 0.0f;
+    anchorSemitones  = 0.0f;
     lastEmittedBend  = centreBend;
 }
 
@@ -261,8 +262,11 @@ int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut)
                 if (positiveMod (notes[i], 12) == positiveMod (snapped, 12))
                     bendReference = notes[i];
 
-            // Start every note from a centred bend.
-            smoothedBend = 0.0f;
+            // Start every note from a centred bend. An anchored bend treats
+            // where the voice settled as the note's centre, so a singer who
+            // sits a little off the grid sends no bend until they move.
+            smoothedBend    = 0.0f;
+            anchorSemitones = settings.bendAnchor ? transposed - static_cast<float> (bendReference) : 0.0f;
 
             if (lastEmittedBend != centreBend)
             {
@@ -292,7 +296,7 @@ int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut)
                                   + static_cast<float> (settings.transpose)
                                   + 12.0f * static_cast<float> (settings.octaveShift);
 
-            auto target = transposed - static_cast<float> (bendReference);
+            auto target = transposed - static_cast<float> (bendReference) - anchorSemitones;
 
             if (std::fabs (target) * 100.0f < settings.bendDeadZoneCents)
                 target = 0.0f;

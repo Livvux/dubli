@@ -56,7 +56,8 @@ const ParameterDescriptor descriptors[] =
     DUBLI_BOOL   ("monitorSynth",            "Monitor synth",        0.0f),
     DUBLI_FLOAT  ("monitorSynthLevelDb",     "Monitor level",      -60.0f,    0.0f,  -12.0f, 0.0f),
     DUBLI_BOOL   ("inputPassThrough",        "Input pass-through",   1.0f),
-    DUBLI_FLOAT  ("inputPassThroughLevelDb", "Pass-through level", -60.0f,    0.0f,   -6.0f, 0.0f)
+    DUBLI_FLOAT  ("inputPassThroughLevelDb", "Pass-through level", -60.0f,    0.0f,   -6.0f, 0.0f),
+    DUBLI_BOOL   ("bendAnchor",              "Anchor bend",          0.0f)
 };
 
 #undef DUBLI_FLOAT

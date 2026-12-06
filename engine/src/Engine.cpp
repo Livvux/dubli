@@ -112,6 +112,7 @@ void Engine::applyParams() noexcept
     mapperSettings.midiChannel        = params.midiChannel;
     mapperSettings.bendRangeSemitones = params.bendRangeSemitones;
     mapperSettings.bendDeadZoneCents  = params.bendDeadZoneCents;
+    mapperSettings.bendAnchor         = params.bendAnchor;
     scaleMapper.setSettings (mapperSettings);
 }
 
