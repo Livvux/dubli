@@ -15,10 +15,18 @@ licensed.
 
 [Open the full-resolution MP4](docs/media/dubli-vst-demo.mp4) · 9.6 seconds, no audio. The clip shows the plugin interface with simulated input, not a DAW recording.
 
+## Standalone app
+
+![Dubli's standalone app: audio input, pitch wheel, keyboard and transport](docs/dubli-interface.png)
+
+The window above is the standalone app, which owns the audio device, the input
+channel and the MIDI output port. Inside a DAW the plugin shows the same
+interface without the device panel.
+
 ## Status
 
-Milestones M0 to M3 are built. The first release, `v0.1.0-alpha.1`, is a
-macOS Apple Silicon prerelease.
+Milestones M0 to M3 are built. The current prerelease, `v0.1.0-alpha.2`, ships
+installers for macOS on Apple Silicon and for Windows on x64.
 
 | Milestone | State |
 |---|---|
@@ -26,42 +34,60 @@ macOS Apple Silicon prerelease.
 | M1 — engine | Done. 135 tests, 1171 assertions; no allocation in the audio callback; about 3% of one core. |
 | M2 — shells | Done. VST3, AU and a standalone app. `pluginval` and `auval` both pass. |
 | M3 — interface | Done. Six Playwright tests, and the handshake against the real backend is verified. |
-| M4 — release | In progress: `v0.1.0-alpha.1` is published for macOS (Apple Silicon). CI, installers and Windows are still missing. |
+| M4 — release | In progress: per-user installers for macOS and Windows, and a Windows CI workflow. Signed builds and an Intel Mac build are still missing. |
 
 Known gaps, in the order they matter:
 
-- **Windows has never been run.** Everything is built and tested on macOS only.
-  The CI matrix in M4 is what will verify Windows.
+- **Windows is built but has never been run.** The Windows CI job compiles the
+  VST3 plugin and the standalone app and runs the engine's 135 tests, which
+  pass. Nobody has launched the plugin or the app on Windows.
 - **The engine has only ever seen synthetic signals.** Detection thresholds are
   tuned against generated tones, not a human voice.
 - **The plugin has not been loaded in a DAW by a person.** It passes both
   validators and runs as a standalone app, but nobody has played it yet.
-- **No CI, no installers, no signed builds.** The alpha download is ad-hoc
-  signed and not notarised, so macOS asks you to allow it on first open.
+- **No signed builds.** Both installers are unsigned, so macOS shows a
+  Gatekeeper warning and Windows a SmartScreen warning on first run.
 
 - Design: [`docs/superpowers/specs/2026-12-03-dubli-design.md`](docs/superpowers/specs/2026-12-03-dubli-design.md)
 - Plan and progress: [`docs/superpowers/plans/2026-12-03-dubli-v1-plan.md`](docs/superpowers/plans/2026-12-03-dubli-v1-plan.md)
 
 ## Download
 
-The prerelease is on the [releases page](https://github.com/Livvux/dubli/releases).
-It contains the VST3 plugin, the AU plugin and the standalone app for macOS on
-Apple Silicon. Unzip it and move the bundles into place:
+Installers and plain archives are on the [releases page](https://github.com/Livvux/dubli/releases).
 
-| Bundle | Destination |
-|---|---|
-| `Dubli.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
-| `Dubli.component` | `~/Library/Audio/Plug-Ins/Components/` |
-| `Dubli.app` | `/Applications` |
+| File | Platform | Contents |
+|---|---|---|
+| `Dubli-0.1.0-alpha.2-macos-arm64.pkg` | macOS, Apple Silicon | Installer: VST3, AU and the app |
+| `Dubli-0.1.0-alpha.2-windows-x64-setup.exe` | Windows, x64 | Installer: VST3 and the app |
+| `Dubli-0.1.0-alpha.2-macos-arm64.zip` | macOS, Apple Silicon | The same bundles, to install by hand |
+| `Dubli-0.1.0-alpha.2-windows-x64.zip` | Windows, x64 | The same binaries, to install by hand |
 
-Because the build is not signed with a developer certificate, macOS quarantines
-it after download. Remove the quarantine before your DAW will load it:
+Both installers install for the current user only, so no administrator prompt
+appears. They put the bundles here:
+
+| Bundle | macOS | Windows |
+|---|---|---|
+| VST3 plugin | `~/Library/Audio/Plug-Ins/VST3/Dubli.vst3` | `%LOCALAPPDATA%\Programs\Common\VST3\Dubli.vst3` |
+| AU plugin | `~/Library/Audio/Plug-Ins/Components/Dubli.component` | not built on Windows |
+| Standalone app | `~/Applications/Dubli.app` | `%LOCALAPPDATA%\Programs\Dubli\Dubli.exe` |
+
+### Unsigned downloads
+
+macOS quarantines what you download. Clear the quarantine on the installer
+before you open it, and on the installed bundles if your DAW still refuses
+them:
 
 ```sh
+xattr -dr com.apple.quarantine Dubli-0.1.0-alpha.2-macos-arm64.pkg
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Dubli.vst3
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Dubli.component
-xattr -dr com.apple.quarantine /Applications/Dubli.app
+xattr -dr com.apple.quarantine ~/Applications/Dubli.app
 ```
+
+On Windows, SmartScreen asks before running the unsigned installer: choose
+**More info**, then **Run anyway**. The Windows build links the Microsoft C
+runtime dynamically, so a current Visual C++ Redistributable (x64) has to be
+installed; most machines that run a DAW already have it.
 
 ## Building
 
@@ -114,5 +140,18 @@ plugin/                 VST3 and AU plugin
 app/                    standalone app
 ui/                     the interface (React + TypeScript)
 tests/                  unit tests, fixtures, benchmark
-docs/                   design spec and implementation plan
+installer/macos/        script that builds the per-user .pkg
+installer/windows/      Inno Setup script for the per-user .exe installer
+.github/workflows/      Windows build: engine tests, VST3, app and installer
+docs/                   design spec, plan, screenshots and the demo clip
 ```
+
+The macOS installer is built from the artefacts in `build/`:
+
+```sh
+installer/macos/build-pkg.sh 0.1.0-alpha.2
+```
+
+The Windows installer is built by the `Windows` workflow, which also runs the
+engine tests on Windows. Run it from the Actions tab and give it the version to
+put in the file names.
