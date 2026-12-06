@@ -149,8 +149,6 @@ StandaloneApp::~StandaloneApp()
 {
     stopTimer();
 
-    // Save while the device is still open, or its name, rate, buffer and
-    // channels are never written.
     saveSettings();
 
     deviceManager.removeChangeListener (this);
@@ -431,7 +429,7 @@ void StandaloneApp::applyDeviceSetup (const std::function<void (juce::AudioDevic
         std::cerr << "[dubli] device change failed: " << error << std::endl;
 
     refreshShellState();
-    saveSettings();
+    saveSettings (true);
 }
 
 void StandaloneApp::startRecording()
@@ -566,12 +564,14 @@ void StandaloneApp::handleCommand (const ShellCommand& command)
     }
 }
 
-void StandaloneApp::saveSettings()
+void StandaloneApp::saveSettings (bool withDevice)
 {
     if (settings == nullptr)
         return;
 
-    if (auto* device = deviceManager.getCurrentAudioDevice())
+    // Only a device the user picked is remembered. Saved at every quit, the
+    // fallback for an unplugged interface would replace it for good.
+    if (auto* device = withDevice ? deviceManager.getCurrentAudioDevice() : nullptr)
     {
         const auto setup = deviceManager.getAudioDeviceSetup();
         settings->setValue ("audioInputDevice", setup.inputDeviceName);

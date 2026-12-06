@@ -56,7 +56,7 @@ private:
     void applyDeviceSetup (const std::function<void (juce::AudioDeviceManager::AudioDeviceSetup&)>& change);
     void startRecording();
     void stopRecording();
-    void saveSettings();
+    void saveSettings (bool withDevice = false);
     void loadSettings();
 
     DubliProcessor processor;
