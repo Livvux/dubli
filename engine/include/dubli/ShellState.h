@@ -40,6 +40,11 @@ struct ShellState
     bool recording = false;
 
     std::vector<int> scalePitchClasses;
+
+    /** False until the standalone input has been calibrated once, which opens
+        the calibration on first launch. The plugin's input belongs to the DAW,
+        so it never asks by itself. */
+    bool calibrated = true;
 };
 
 /** A command from the interface. Loose on purpose: it arrives as JSON. */

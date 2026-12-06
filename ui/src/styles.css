@@ -388,6 +388,7 @@ button:focus-visible {
 }
 
 .meter {
+  position: relative;
   display: flex;
   gap: 2px;
   height: 16px;
@@ -410,6 +411,15 @@ button:focus-visible {
 
 .meter i.on.hot {
   background: var(--bad);
+}
+
+.meter-zone {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border: 1.5px solid var(--text);
+  border-radius: 4px;
+  pointer-events: none;
 }
 
 .status-row {
@@ -643,4 +653,74 @@ button:focus-visible {
   place-items: center;
   height: 100%;
   color: var(--text-muted);
+}
+
+/* ----------------------------------------------------------- calibration */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 10;
+}
+
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.button.primary {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.progress {
+  height: 6px;
+  border-radius: 3px;
+  background: #2a2a31;
+  overflow: hidden;
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.1s linear;
+}
+
+.result-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-grid dt {
+  color: var(--text-muted);
+}
+
+.result-grid dd {
+  margin: 0;
+  text-align: right;
+}
+
+.problem {
+  color: var(--warn);
+  font-size: 13px;
 }

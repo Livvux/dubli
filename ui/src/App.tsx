@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createBackend } from './bridge';
 import type { Backend, Command, ShellState, Telemetry } from './bridge/types';
 import { asCombo, useChoices, useComboIndex } from './hooks/useParam';
+import { CalibrationDialog } from './components/CalibrationDialog';
 import { AudioPanel, Header, type Tab } from './components/Header';
 import { Keyboard } from './components/Keyboard';
 import { PitchWheel } from './components/PitchWheel';
@@ -99,6 +100,17 @@ function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
 
   const scale = state?.scalePitchClasses ?? [];
 
+  // The first launch of an uncalibrated standalone opens the calibration once.
+  const [calibrating, setCalibrating] = useState(false);
+  const offeredCalibration = useRef(false);
+
+  useEffect(() => {
+    if (state?.calibrated === false && !offeredCalibration.current) {
+      offeredCalibration.current = true;
+      setCalibrating(true);
+    }
+  }, [state?.calibrated]);
+
   const tabPanel = () => {
     switch (tab) {
       case 'pitch':
@@ -129,6 +141,7 @@ function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
               telemetry={telemetry}
               latencyModeLabel={latencyModeLabel}
               send={send}
+              onCalibrate={() => setCalibrating(true)}
             />
           </div>
 
@@ -154,6 +167,16 @@ function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
       </div>
 
       <Transport params={params} state={state} telemetry={telemetry} send={send} />
+
+      {calibrating ? (
+        <CalibrationDialog
+          params={params}
+          state={state}
+          telemetry={telemetry}
+          send={send}
+          onClose={() => setCalibrating(false)}
+        />
+      ) : null}
 
       {backend.missing.length > 0 ? (
         <div className="error-banner" style={{ position: 'fixed', left: 16, right: 16, bottom: 96 }}>

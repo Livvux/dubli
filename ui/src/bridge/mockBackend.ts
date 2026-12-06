@@ -163,6 +163,7 @@ export function createMockBackend(): Backend {
     currentPreset: 'Vocal — low latency',
     recording: false,
     scalePitchClasses: [0, 2, 3, 5, 7, 8, 10],
+    calibrated: pluginMode || !new URLSearchParams(window.location.search).has('uncalibrated'),
   };
 
   const stateListeners = new Set<(state: ShellState) => void>();
@@ -175,6 +176,9 @@ export function createMockBackend(): Backend {
   };
 
   // A slow melody with a little vibrato, so the interface has something to draw.
+  // Tests can silence it to stand in for a quiet room.
+  const control = { silent: false };
+  (window as unknown as { __dubliMock?: typeof control }).__dubliMock = control;
   const started = performance.now();
 
   window.setInterval(() => {
@@ -183,14 +187,14 @@ export function createMockBackend(): Backend {
     const inNote = (elapsed % 0.6) / 0.6;
     const base = MELODY_HZ[step];
     const vibrato = Math.sin(elapsed * 34) * 0.012;
-    const sounding = inNote < 0.82;
+    const sounding = !control.silent && inNote < 0.82;
     const f0 = sounding ? base * (1 + vibrato) : 0;
     const note = sounding ? midiOf(base) : -1;
 
     const telemetry: Telemetry = {
       f0,
       confidence: sounding ? 0.93 + 0.05 * Math.sin(elapsed * 3) : 0,
-      rmsDb: sounding ? -18 + 4 * Math.sin(elapsed * 2.1) : -62,
+      rmsDb: sounding ? -18 + 4 * Math.sin(elapsed * 2.1) : -62 + Math.sin(elapsed * 5),
       peakDb: sounding ? -8 + 3 * Math.sin(elapsed * 2.1) : -48,
       gate: sounding,
       bend: sounding ? vibrato * 100 : 0,
@@ -248,6 +252,9 @@ export function createMockBackend(): Backend {
           break;
         case 'loadPreset':
           state.currentPreset = command.name;
+          break;
+        case 'setCalibrated':
+          state.calibrated = true;
           break;
         case 'savePreset':
           if (!state.presets.includes(command.name)) {
