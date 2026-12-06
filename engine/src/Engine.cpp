@@ -15,8 +15,10 @@ Engine::Engine (PitchEstimator& estimatorIn)
 void Engine::prepare (double newSampleRate, int newMaxBlockSize)
 {
     // The synth downstream still holds whatever was sounding; keep the
-    // note-offs for the first block after this.
-    pendingCount = scaleMapper.flush (pendingEvents.data(), static_cast<int> (pendingEvents.size()));
+    // note-offs for the first block after this, adding to any kept by a
+    // prepare that came before it.
+    pendingCount += scaleMapper.flush (pendingEvents.data() + pendingCount,
+                                       static_cast<int> (pendingEvents.size()) - pendingCount);
 
     sampleRate   = newSampleRate;
     maxBlockSize = std::max (newMaxBlockSize, 16);

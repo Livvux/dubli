@@ -109,6 +109,29 @@ TEST_CASE ("re-preparing mid-note ends the note in the first block afterwards")
     CHECK (sink.events.front().sampleIndex == 0);
 }
 
+TEST_CASE ("two prepares before the next block still end the note")
+{
+    AdaptiveYinEstimator estimator;
+    Engine engine (estimator);
+    engine.prepare (sampleRate, blockSize);
+    engine.setParams (chromatic());
+
+    CollectingSink sink;
+    singNote (engine, sink);
+    REQUIRE (count (sink.events, isNoteOn) == 1);
+
+    // Hosts may deactivate and reactivate, or switch to offline rendering,
+    // preparing twice with no block in between.
+    engine.prepare (sampleRate, 256);
+    engine.prepare (sampleRate, 512);
+
+    const std::vector<float> silence (512, 0.0f);
+    sink.events.clear();
+    engine.process (silence.data(), 512, 0, sink);
+
+    CHECK (count (sink.events, isNoteOff) == 1);
+}
+
 TEST_CASE ("re-preparing mid-chord ends every chord note")
 {
     AdaptiveYinEstimator estimator;
