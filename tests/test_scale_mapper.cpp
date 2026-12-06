@@ -375,17 +375,18 @@ TEST_CASE ("an anchored bend stays centred where the voice settled and follows i
     settings.bendAnchor = true;
     mapper.setSettings (settings);
 
-    // The singer sits 30 cents sharp of C4, well outside the dead zone.
+    // The singer scoops up from a quarter tone flat, then sits 30 cents sharp
+    // of C4 for half a second: well outside the dead zone, but no bend.
     std::vector<MidiEvent> events;
-    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 60.3f), events);
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 59.75f), events);
 
-    for (int i = 0; i < 40; ++i)
-        run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 60.3f, i * 128), events);
+    for (int i = 0; i < 180; ++i)
+        run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, i < 15 ? 59.75f + 0.04f * static_cast<float> (i) : 60.3f, i * 128), events);
 
     CHECK (countBends (events) == 0);
 
     // Bending up half a semitone from there bends by half a semitone.
-    for (int i = 40; i < 100; ++i)
+    for (int i = 180; i < 240; ++i)
         run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 60.8f, i * 128), events);
 
     REQUIRE (countBends (events) >= 1);
@@ -393,9 +394,9 @@ TEST_CASE ("an anchored bend stays centred where the voice settled and follows i
 
     // The next note recentres the bend and anchors afresh.
     events.clear();
-    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 64.1f, 100 * 128), events);
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 64.1f, 240 * 128), events);
 
-    for (int i = 101; i < 140; ++i)
+    for (int i = 241; i < 420; ++i)
         run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 64.1f, i * 128), events);
 
     REQUIRE (countBends (events) == 1);

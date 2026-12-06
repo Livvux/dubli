@@ -75,7 +75,10 @@ private:
     int   lastSnappedNote = -1;
     int   bendReference   = 60;
     float smoothedBend    = 0.0f;
-    float anchorSemitones = 0.0f;   ///< where the voice sat against the note when it began
+    float anchorSemitones = 0.0f;   ///< where the voice settled against the held note
+    float anchorSum       = 0.0f;
+    int   anchorHops      = 0;
+    int   anchorSettleHops = 1;
     int   lastEmittedBend = centreBend;
     int   outChannel      = 1;   ///< the channel the held notes and their bend live on
     int   heldShift       = 0;   ///< transpose plus octave shift when the held notes began
