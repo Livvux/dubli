@@ -28,6 +28,12 @@
 // the dev set used while tuning; even numbers are held out.
 //
 //   dubli_accuracy <vocadito folder> [--block <n>] [--bend <semitones>] [--tolerance <ms>] [--key] [--oracle-f0] [--stable] [--verbose]
+//
+// Given a 16-bit WAV file instead of the folder, it prints the notes the engine
+// forms from that take (chromatic; --block, --bend and --stable apply), to check
+// takes whose notes are known by design.
+//
+//   dubli_accuracy <take.wav> [--block <n>] [--bend <semitones>] [--stable]
 
 #include "dubli/AdaptiveYinEstimator.h"
 #include "dubli/Engine.h"
@@ -480,13 +486,46 @@ void print (const char* label, const Counts& c)
                  pct (c.octaveErrors, c.voicedFrames), pct (c.voicedEstimated, c.voicedFrames),
                  pct (c.falseVoiced, c.unvoicedFrames));
 }
+/** Peak-normalises the take to -6 dBFS and runs the engine over it block by block. */
+std::vector<Note> runEngine (std::vector<float>& audio, double rate, PitchEstimator& estimator,
+                             const EngineParams& params, int blockSize)
+{
+    auto peak = 0.0f;
+
+    for (auto s : audio)
+        peak = std::max (peak, std::fabs (s));
+
+    if (peak > 0.0f)
+        for (auto& s : audio)
+            s *= 0.5f / peak;
+
+    Engine engine (estimator);
+    engine.prepare (rate, blockSize);
+    engine.setParams (params);
+
+    NoteSink sink;
+    sink.rate = rate;
+
+    const auto total = static_cast<int> (audio.size());
+
+    for (int start = 0; start < total; start += blockSize)
+        engine.process (audio.data() + start, std::min (blockSize, total - start), start, sink);
+
+    engine.requestFlush();
+    std::vector<float> silence (static_cast<std::size_t> (blockSize), 0.0f);
+    engine.process (silence.data(), blockSize, total, sink);
+    sink.close (static_cast<double> (total) / rate);
+
+    return sink.notes;
+}
+
 } // namespace
 
 int main (int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf (stderr, "usage: dubli_accuracy <vocadito folder> [--block <n>] [--bend <semitones>] [--tolerance <ms>] [--key] [--oracle-f0] [--stable] [--verbose]\n");
+        std::fprintf (stderr, "usage: dubli_accuracy <vocadito folder> [--block <n>] [--bend <semitones>] [--tolerance <ms>] [--key] [--oracle-f0] [--stable] [--verbose]\n       dubli_accuracy <take.wav> [--block <n>] [--bend <semitones>] [--stable]\n");
         return 2;
     }
 
@@ -510,6 +549,37 @@ int main (int argc, char** argv)
     }
 
     // track_id,singer_id,...; the singer column reads "S<n>".
+    if (root.size() > 4 && root.compare (root.size() - 4, 4, ".wav") == 0)
+    {
+        std::vector<float> audio;
+        double rate = 0.0;
+
+        if (! readWav (root, audio, rate))
+        {
+            std::fprintf (stderr, "cannot read %s (16-bit PCM WAV expected)\n", root.c_str());
+            return 2;
+        }
+
+        RecordingEstimator estimator;
+        EngineParams params;
+        params.scaleType = ScaleType::chromatic;
+        params.bendRangeSemitones = bend;
+        params.latencyMode = latencyMode;
+
+        const auto notes = runEngine (audio, rate, estimator, params, blockSize);
+        auto shortNotes = 0;
+
+        for (const auto& n : notes)
+        {
+            std::printf ("%8.3f %8.3f  %d\n", n.onset, n.offset, static_cast<int> (n.midi));
+            shortNotes += n.offset - n.onset < 0.05;
+        }
+
+        std::printf ("%zu notes, %d shorter than 50 ms, in %.1f s\n", notes.size(), shortNotes,
+                     static_cast<double> (audio.size()) / rate);
+        return 0;
+    }
+
     std::map<int, int> singerOf;
 
     {
@@ -556,18 +626,8 @@ int main (int argc, char** argv)
             continue;
         }
 
-        auto peak = 0.0f;
-
-        for (auto s : audio)
-            peak = std::max (peak, std::fabs (s));
-
-        if (peak > 0.0f)
-            for (auto& s : audio)
-                s *= 0.5f / peak;   // -6 dBFS
-
         RecordingEstimator estimator;
         estimator.truth = oracleF0 ? &track.f0 : nullptr;
-        Engine engine (estimator);
 
         EngineParams params;
         params.scaleType = ScaleType::chromatic;
@@ -578,23 +638,8 @@ int main (int argc, char** argv)
         params.bendRangeSemitones = bend;
         params.latencyMode = latencyMode;
 
-        engine.prepare (rate, blockSize);
-        engine.setParams (params);
-
-        NoteSink sink;
-        sink.rate = rate;
-
         const auto total = static_cast<int> (audio.size());
-
-        for (int start = 0; start < total; start += blockSize)
-            engine.process (audio.data() + start, std::min (blockSize, total - start), start, sink);
-
-        engine.requestFlush();
-        std::vector<float> silence (static_cast<std::size_t> (blockSize), 0.0f);
-        engine.process (silence.data(), blockSize, total, sink);
-        sink.close (static_cast<double> (total) / rate);
-
-        track.est = sink.notes;
+        track.est = runEngine (audio, rate, estimator, params, blockSize);
         track.seconds = static_cast<double> (total) / rate;
         track.frames = estimator.frames;
         track.minConfidence = estimator.minConfidence;
