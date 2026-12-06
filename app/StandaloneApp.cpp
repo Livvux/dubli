@@ -499,7 +499,9 @@ void StandaloneApp::handleCommand (const ShellCommand& command)
         {
             // The old device's channel choice may not exist on the new one, which would leave it silent.
             setup.inputDeviceName = command.text;
-            setup.useDefaultInputChannels = true;
+            setup.useDefaultInputChannels = false;
+            setup.inputChannels.clear();
+            setup.inputChannels.setBit (0);
         });
         return;
     }
