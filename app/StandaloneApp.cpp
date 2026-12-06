@@ -30,6 +30,17 @@ public:
     void setOutput (std::unique_ptr<juce::MidiOutput> newOutput)
     {
         const juce::ScopedLock lock (outputLock);
+
+        // A note sounding on the old port would never hear its note-off there.
+        if (output != nullptr)
+        {
+            for (int channel = 1; channel <= 16; ++channel)
+            {
+                output->sendMessageNow (juce::MidiMessage::allNotesOff (channel));
+                output->sendMessageNow (juce::MidiMessage::pitchWheel (channel, 8192));
+            }
+        }
+
         output = std::move (newOutput);
     }
 
