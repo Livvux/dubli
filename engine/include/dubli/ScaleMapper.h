@@ -77,6 +77,9 @@ private:
     float smoothedBend    = 0.0f;
     float anchorSemitones = 0.0f;   ///< where the voice sat against the note when it began
     int   lastEmittedBend = centreBend;
+    int   outChannel      = 1;   ///< the channel the held notes and their bend live on
+    int   heldShift       = 0;   ///< transpose plus octave shift when the held notes began
+    int   heldVelocity    = 100;
 };
 
 } // namespace dubli

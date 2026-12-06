@@ -419,6 +419,64 @@ TEST_CASE ("without the anchor the same voice bends from the grid")
     CHECK (bendValueOf (events.back()) > ScaleMapper::centreBend + 1000);
 }
 
+TEST_CASE ("a MIDI channel change mid-note ends the note and its bend on the channel it began on")
+{
+    ScaleMapper mapper;
+    mapper.prepare (48000.0, 128);
+    auto settings = chromaticSettings();
+    mapper.setSettings (settings);
+
+    std::vector<MidiEvent> events;
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 60.0f), events);
+
+    for (int i = 0; i < 20; ++i)
+        run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 60.5f, i * 128), events);
+
+    settings.midiChannel = 5;
+    mapper.setSettings (settings);
+    events.clear();
+
+    run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 60.6f, 20 * 128), events);
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 62.0f, 21 * 128), events);
+
+    // The bend update, the note-off and the bend reset stay on channel 1; only
+    // the new note moves to channel 5.
+    REQUIRE (events.size() >= 3);
+
+    for (const auto& e : events)
+        CHECK ((e.status & 0x0F) == (isNoteOn (e) ? 4 : 0));
+
+    CHECK (std::count_if (events.begin(), events.end(), isNoteOff) == 1);
+    CHECK (std::count_if (events.begin(), events.end(), isNoteOn) == 1);
+
+    std::vector<MidiEvent> flushed (8);
+    flushed.resize (static_cast<std::size_t> (mapper.flush (flushed.data(), 8)));
+    REQUIRE (flushed.size() == 1);
+    CHECK (flushed[0].status == 0x84);
+}
+
+TEST_CASE ("an octave change mid-note moves the held note instead of bending it")
+{
+    ScaleMapper mapper;
+    mapper.prepare (48000.0, 128);
+    auto settings = chromaticSettings();
+    mapper.setSettings (settings);
+
+    std::vector<MidiEvent> events;
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 60.0f), events);
+
+    settings.octaveShift = 1;
+    mapper.setSettings (settings);
+    events.clear();
+
+    for (int i = 0; i < 40; ++i)
+        run (mapper, makeEvent (TrackerEvent::Type::pitchUpdate, 60.0f, i * 128), events);
+
+    CHECK (std::count_if (events.begin(), events.end(), isNoteOff) == 1);
+    CHECK (noteOns (events) == std::vector<int> { 72 });
+    CHECK (countBends (events) == 0);
+}
+
 TEST_CASE ("a bend range of zero disables bend")
 {
     ScaleMapper mapper;

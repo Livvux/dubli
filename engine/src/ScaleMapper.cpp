@@ -178,7 +178,7 @@ int ScaleMapper::appendNoteOn (MidiEvent* out, int maxOut, int count, int note,
         return count;
 
     out[count].sampleIndex = sampleIndex;
-    out[count].status      = static_cast<std::uint8_t> (0x90 | (std::clamp (settings.midiChannel, 1, 16) - 1));
+    out[count].status      = static_cast<std::uint8_t> (0x90 | (outChannel - 1));
     out[count].data1       = static_cast<std::uint8_t> (std::clamp (note, 0, 127));
     out[count].data2       = static_cast<std::uint8_t> (std::clamp (velocity, 1, 127));
 
@@ -192,7 +192,7 @@ int ScaleMapper::appendNoteOff (MidiEvent* out, int maxOut, int count, int note,
         return count;
 
     out[count].sampleIndex = sampleIndex;
-    out[count].status      = static_cast<std::uint8_t> (0x80 | (std::clamp (settings.midiChannel, 1, 16) - 1));
+    out[count].status      = static_cast<std::uint8_t> (0x80 | (outChannel - 1));
     out[count].data1       = static_cast<std::uint8_t> (std::clamp (note, 0, 127));
     out[count].data2       = 0;
 
@@ -208,7 +208,7 @@ int ScaleMapper::appendBend (MidiEvent* out, int maxOut, int count, int bendValu
     const auto clamped = std::clamp (bendValue, 0, 16383);
 
     out[count].sampleIndex = sampleIndex;
-    out[count].status      = static_cast<std::uint8_t> (0xE0 | (std::clamp (settings.midiChannel, 1, 16) - 1));
+    out[count].status      = static_cast<std::uint8_t> (0xE0 | (outChannel - 1));
     out[count].data1       = static_cast<std::uint8_t> (clamped & 0x7F);
     out[count].data2       = static_cast<std::uint8_t> ((clamped >> 7) & 0x7F);
 
@@ -274,6 +274,12 @@ int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut)
                 lastEmittedBend = centreBend;
             }
 
+            // Only now, with the old notes ended and their bend recentred on
+            // their own channel, may a new MIDI channel take effect.
+            outChannel   = std::clamp (settings.midiChannel, 1, 16);
+            heldShift    = settings.transpose + 12 * settings.octaveShift;
+            heldVelocity = event.velocity;
+
             for (int i = 0; i < noteCount; ++i)
             {
                 produced = appendNoteOn (out, maxOut, produced, notes[i], event.velocity, event.sampleIndex);
@@ -289,6 +295,15 @@ int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut)
 
         case TrackerEvent::Type::pitchUpdate:
         {
+            // A new octave or transpose while a note is held moves the note,
+            // rather than bending the old one towards the new pitch.
+            if (heldCount > 0 && settings.transpose + 12 * settings.octaveShift != heldShift)
+            {
+                heldShift = settings.transpose + 12 * settings.octaveShift;
+                return process ({ TrackerEvent::Type::noteChange, event.sampleIndex, event.continuousMidi,
+                                  event.rmsDb, heldVelocity }, out, maxOut);
+            }
+
             if (settings.bendRangeSemitones <= 0 || heldCount == 0)
                 break;
 
