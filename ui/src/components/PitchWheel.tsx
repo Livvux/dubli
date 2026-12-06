@@ -64,11 +64,12 @@ function drawWheel(
     const labelRadius = (outer + rimInner) / 2;
 
     context.fillStyle = isActive ? '#f6c9dc' : '#8d8d99';
-    context.font = `${isActive ? 600 : 400} ${Math.max(11, outer * 0.075)}px ${FONT}`;
+    context.font = `${isActive ? 600 : 400} ${Math.max(9, outer * 0.075)}px ${FONT}`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText(
-      NOTE_NAMES[i],
+      // Both spellings no longer fit a rim segment on a small dial.
+      outer < 160 ? SHORT_NAMES[i] : NOTE_NAMES[i],
       cx + Math.cos(centre) * labelRadius,
       cy + Math.sin(centre) * labelRadius,
     );
@@ -143,7 +144,7 @@ function drawWheel(
   }
 
   context.fillStyle = '#ffffff';
-  context.font = `600 ${Math.max(28, outer * 0.3)}px ${FONT}`;
+  context.font = `600 ${Math.max(16, outer * 0.3)}px ${FONT}`;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
 
@@ -154,7 +155,7 @@ function drawWheel(
   }
 
   context.fillStyle = '#8d8d99';
-  context.font = `400 ${Math.max(12, outer * 0.085)}px ${FONT}`;
+  context.font = `400 ${Math.max(9, outer * 0.085)}px ${FONT}`;
   context.fillText(scaleName, cx, cy + outer * 0.26);
 }
 

@@ -38,6 +38,7 @@ private:
             setUsingNativeTitleBar (true);
             setContentOwned (new dubli::StandaloneApp(), true);
             setResizable (true, true);
+            setResizeLimits (720, 480, 8192, 8192);
             centreWithSize (getWidth(), getHeight());
             setVisible (true);
         }

@@ -134,6 +134,9 @@ DubliEditor::DubliEditor (DubliProcessor& p)
         addAndMakeVisible (fallback);
     }
 
+    // The interface reflows down to this size; the host resizes the window.
+    setResizable (true, false);
+    setResizeLimits (720, 480, 2560, 1600);
     setSize (900, 600);
 }
 
