@@ -168,21 +168,18 @@ interface PitchWheelProps {
     centre, and the bend drawn as an arc from the note's centre. */
 export function PitchWheel({ telemetry, scaleName }: PitchWheelProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const drawRef = useRef(() => {});
 
+  // Redraw on every telemetry update; the observer only covers resizes.
   useEffect(() => {
-    const canvas = canvasRef.current;
+    drawRef.current = () => {
+      const canvas = canvasRef.current;
+      const context = canvas?.getContext('2d');
 
-    if (canvas === null) {
-      return;
-    }
+      if (canvas == null || context == null) {
+        return;
+      }
 
-    const context = canvas.getContext('2d');
-
-    if (context === null) {
-      return;
-    }
-
-    const draw = () => {
       const ratio = window.devicePixelRatio || 1;
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
@@ -200,13 +197,21 @@ export function PitchWheel({ telemetry, scaleName }: PitchWheelProps) {
       drawWheel(context, width, height, telemetry, scaleName);
     };
 
-    draw();
+    drawRef.current();
+  }, [telemetry, scaleName]);
 
-    const observer = new ResizeObserver(draw);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+
+    if (canvas === null) {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => drawRef.current());
     observer.observe(canvas);
 
     return () => observer.disconnect();
-  }, [telemetry, scaleName]);
+  }, []);
 
   return <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} aria-label="Pitch" />;
 }
