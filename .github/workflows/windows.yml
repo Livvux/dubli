@@ -1,0 +1,84 @@
+# Windows build for the VST3 plugin, plus the engine tests on Windows.
+#
+# The project has only ever been built on macOS, so this workflow is the first
+# place Windows is compiled at all. It uploads the plugin as an artifact; it
+# does not publish a release, so a Windows build is never attached to a release
+# without someone looking at it first.
+#
+# Run it by hand from the Actions tab, or let a v* tag trigger it.
+
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  engine:
+    name: Engine tests (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DDUBLI_BUILD_PLUGIN=OFF
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  vst3:
+    name: VST3 plugin (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install interface dependencies
+        working-directory: ui
+        run: npm ci
+
+      - name: Configure
+        run: cmake -S . -B build -A x64
+
+      - name: Build the VST3
+        run: cmake --build build --config Release --target Dubli_VST3
+
+      # The standalone app has never been compiled on Windows either. It is not
+      # part of the release, so a failure here must not lose the plugin.
+      - name: Build the standalone app
+        id: app
+        continue-on-error: true
+        run: cmake --build build --config Release --target DubliApp
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = 'dist/Dubli-windows-x64'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item -Recurse -Force 'build/plugin/Dubli_artefacts/Release/VST3/Dubli.vst3' $stage
+          Copy-Item -Force 'LICENSE' $stage
+          $exe = Get-ChildItem -Recurse -Filter 'Dubli.exe' 'build/app' -ErrorAction SilentlyContinue |
+                 Select-Object -First 1
+          if ($exe) {
+            Copy-Item -Force $exe.FullName $stage
+            Write-Host "Packaged standalone app: $($exe.FullName)"
+          } else {
+            Write-Host 'No standalone app found; packaging the VST3 only.'
+          }
+          Get-ChildItem -Recurse $stage | Select-Object FullName, Length
+          Compress-Archive -Path $stage -DestinationPath 'dist/Dubli-windows-x64.zip' -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dubli-windows-x64
+          path: dist/Dubli-windows-x64.zip
+          if-no-files-found: error
