@@ -228,7 +228,8 @@ void StandaloneApp::audioDeviceIOCallbackWithContext (const float* const* inputC
 
     for (int ch = 0; ch < channels; ++ch)
     {
-        if (inputChannelData != nullptr && inputChannelData[ch] != nullptr)
+        // An output-only device has no input channels at all.
+        if (ch < numInputChannels && inputChannelData[ch] != nullptr)
             std::copy (inputChannelData[ch], inputChannelData[ch] + numSamples, workBuffer.getWritePointer (ch));
         else
             workBuffer.clear (ch, 0, numSamples);
