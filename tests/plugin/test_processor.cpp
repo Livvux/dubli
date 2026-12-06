@@ -9,6 +9,7 @@
 #include "alloc_counter.h"
 #include "signals.h"
 
+#include <algorithm>
 #include <thread>
 #include <vector>
 
@@ -222,4 +223,46 @@ TEST_CASE ("the monitor synth is silent when switched back on after a note ended
     rig.block();
 
     CHECK (rig.audio.getMagnitude (0, 0, blockSize) < 1.0e-4f);
+}
+
+TEST_CASE ("a mono input on a stereo output ignores the spare channel's garbage")
+{
+    for (const auto bypassed : { false, true })
+    {
+        Rig rig;
+
+        juce::AudioProcessor::BusesLayout layout;
+        layout.inputBuses.add (juce::AudioChannelSet::mono());
+        layout.outputBuses.add (juce::AudioChannelSet::stereo());
+        REQUIRE (rig.processor.setBusesLayout (layout));
+
+        auto ons = 0;
+
+        // Hosts leave whatever was in memory in the channel that has no input.
+        for (int i = 0; i < 40; ++i)
+        {
+            rig.audio.clear();
+
+            for (int s = 0; s < blockSize; ++s)
+            {
+                rig.audio.setSample (0, s, rig.tone[static_cast<std::size_t> (i * blockSize + s)]);
+                rig.audio.setSample (1, s, (s % 2 == 0) ? 0.9f : -0.9f);
+            }
+
+            juce::MidiBuffer midi;
+
+            if (bypassed)
+                rig.processor.processBlockBypassed (rig.audio, midi);
+            else
+                rig.processor.processBlock (rig.audio, midi);
+
+            ons += count (midi).ons;
+
+            REQUIRE (std::equal (rig.audio.getReadPointer (0), rig.audio.getReadPointer (0) + blockSize,
+                                 rig.audio.getReadPointer (1)));
+        }
+
+        CAPTURE (bypassed);
+        CHECK (ons == (bypassed ? 0 : 1));
+    }
 }
