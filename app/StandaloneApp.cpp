@@ -176,7 +176,8 @@ void StandaloneApp::audioDeviceAboutToStart (juce::AudioIODevice* device)
     workBuffer.setSize (2, blockSize);
     // The size JUCE's plugin wrappers reserve, so the callback never grows it.
     midiBuffer.ensureSize (2048);
-    samplesProcessed = 0;
+    // samplesProcessed keeps counting, so a take that spans a device restart stays in order.
+    // shortcut: a take that spans a sample-rate change is timed at the rate it began with; stop the take there if that matters.
 
     const auto setup = deviceManager.getAudioDeviceSetup();
 
