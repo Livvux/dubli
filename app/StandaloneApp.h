@@ -63,8 +63,9 @@ private:
 
     /** The editor is created by hand here rather than by a plugin host, so this
         is the pointer resized() must use: the processor's own active-editor
-        pointer is only set by host wrappers. */
-    juce::AudioProcessorEditor* editor = nullptr;
+        pointer is only set by host wrappers. Declared after the processor, so
+        it is destroyed before it. */
+    std::unique_ptr<juce::AudioProcessorEditor> editor;
 
     juce::AudioDeviceManager deviceManager;
 

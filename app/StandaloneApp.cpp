@@ -104,8 +104,8 @@ StandaloneApp::StandaloneApp()
 
     setOpaque (true);
 
-    editor = processor.createEditor();
-    addAndMakeVisible (editor);
+    editor.reset (processor.createEditor());
+    addAndMakeVisible (*editor);
 
     deviceManager.addChangeListener (this);
 
