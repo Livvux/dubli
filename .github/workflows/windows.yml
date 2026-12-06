@@ -45,8 +45,26 @@ jobs:
         working-directory: ui
         run: npm ci
 
+      # JUCE links the WebView2 loader statically, and its find script expects
+      # the NuGet package to be unpacked on disk. Fetch the exact version that
+      # JUCE 9.0.6 asks for, and point CMake at it below.
+      - name: Fetch the WebView2 package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $PWD 'webview2'
+          nuget install Microsoft.Web.WebView2 `
+            -Version 1.0.3485.44 `
+            -OutputDirectory $dir `
+            -Source https://www.nuget.org/api/v2 `
+            -NonInteractive
+          $lib = Get-ChildItem -Recurse $dir -Filter 'WebView2LoaderStatic.lib' |
+                 Select-Object -First 1
+          if (-not $lib) { throw 'WebView2LoaderStatic.lib not found in the package' }
+          Write-Host "Found $($lib.FullName)"
+
       - name: Configure
-        run: cmake -S . -B build -A x64
+        run: cmake -S . -B build -A x64 -DJUCE_WEBVIEW2_PACKAGE_LOCATION=${{ github.workspace }}/webview2
 
       - name: Build the VST3
         run: cmake --build build --config Release --target Dubli_VST3

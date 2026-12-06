@@ -3,6 +3,8 @@
 
 #include "dubli/OnsetDetector.h"
 
+#include <cmath>
+
 using namespace dubli;
 
 namespace
