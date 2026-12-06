@@ -57,6 +57,8 @@ interface ParameterDescriptor {
   id: string;
   name: string;
   kind: 'slider' | 'toggle' | 'combo';
+  min?: number;
+  max?: number;
 }
 
 function nativeBridge(): NativeBridge {
@@ -118,6 +120,8 @@ export async function createJuceBackend(): Promise<Backend> {
 
       const param: SliderParam = {
         kind: 'slider',
+        min: descriptor.min ?? 0,
+        max: descriptor.max ?? 1,
         getNormalised: () => state.getNormalisedValue(),
         getScaled: () => state.getScaledValue(),
         setNormalised: (value) => state.setNormalisedValue(value),

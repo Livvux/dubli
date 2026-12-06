@@ -107,3 +107,16 @@ test.describe('hidpi', () => {
     expect(ratio).toBeCloseTo(2, 1);
   });
 });
+
+test('the octave and transpose steppers move one whole step per click', async ({ page }) => {
+  await page.goto('/');
+
+  const octave = page.locator('.field', { has: page.getByRole('button', { name: 'Octave up' }) });
+  await octave.getByRole('button', { name: 'Octave up' }).click();
+  await expect(octave.locator('.value')).toHaveText('1');
+
+  const transpose = page.locator('.field', { has: page.getByRole('button', { name: 'Transpose down' }) });
+  await transpose.getByRole('button', { name: 'Transpose down' }).click();
+  await transpose.getByRole('button', { name: 'Transpose down' }).click();
+  await expect(transpose.locator('.value')).toHaveText('-2');
+});

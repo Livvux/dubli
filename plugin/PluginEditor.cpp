@@ -197,6 +197,12 @@ void DubliEditor::publishParameterTable()
                                    : d.kind == ParameterKind::boolean   ? "toggle"
                                                                         : "combo");
 
+        if (d.kind == ParameterKind::floatRange)
+        {
+            entry->setProperty ("min", d.minValue);
+            entry->setProperty ("max", d.maxValue);
+        }
+
         table.add (juce::var (entry));
     }
 
