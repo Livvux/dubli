@@ -30,6 +30,7 @@ export const CONTROLS: ControlSpec[] = [
   { id: 'legatoMode', kind: 'combo' },
   { id: 'bendRangeSemitones', kind: 'slider' },
   { id: 'bendDeadZoneCents', kind: 'slider' },
+  { id: 'bendAnchor', kind: 'toggle' },
   { id: 'velocityMode', kind: 'combo' },
   { id: 'fixedVelocity', kind: 'slider' },
   { id: 'scaleRoot', kind: 'combo' },

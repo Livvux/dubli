@@ -37,6 +37,7 @@ export function PitchPanel({ params }: TabPanelProps) {
         param={params.get('bendDeadZoneCents')}
         format={(value) => `${value.toFixed(0)} cents`}
       />
+      <ParamToggle label="Anchor bend to the sung note" param={params.get('bendAnchor')} />
       <ParamCombo label="Legato" param={params.get('legatoMode')} />
     </section>
   );

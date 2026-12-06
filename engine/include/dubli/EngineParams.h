@@ -29,6 +29,7 @@ struct EngineParams
     LegatoMode   legatoMode         = LegatoMode::retrigger;
     int          bendRangeSemitones = 2;
     float        bendDeadZoneCents  = 8.0f;
+    bool         bendAnchor         = false;   ///< bend from where each note settled, not from the grid
     VelocityMode velocityMode       = VelocityMode::fromLevel;
     int          fixedVelocity      = 100;
 

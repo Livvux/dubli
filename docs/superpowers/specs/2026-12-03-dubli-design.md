@@ -323,6 +323,7 @@ Host-automatable parameters use stable string IDs; new parameters are appended, 
 | `monitorSynthLevelDb` | −60 … 0 | −12 | |
 | `inputPassThrough` | bool | on | Dry monitoring |
 | `inputPassThroughLevelDb` | −60 … 0 | −6 | |
+| `bendAnchor` | bool | off | Bend from where each note settled instead of from the semitone grid; the dead zone is then the stickiness. Added after v1, so it sits last to keep the other indices |
 
 **Standalone-only state** (persisted in app settings, not host parameters): input device, input channel, output device, sample rate, buffer size, MIDI output device, preset selection, window size.
 

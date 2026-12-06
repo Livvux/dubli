@@ -121,6 +121,7 @@ EngineParams readParams() noexcept
     p.legatoMode         = static_cast<LegatoMode> (whole (paramLegatoMode));
     p.bendRangeSemitones = whole (paramBendRangeSemitones);
     p.bendDeadZoneCents  = value (paramBendDeadZoneCents);
+    p.bendAnchor         = value (paramBendAnchor) > 0.5f;
     p.velocityMode       = static_cast<VelocityMode> (whole (paramVelocityMode));
     p.fixedVelocity      = whole (paramFixedVelocity);
     p.scaleRoot          = whole (paramScaleRoot);

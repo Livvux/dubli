@@ -52,13 +52,14 @@ TEST_CASE ("the parameter table matches the design spec")
         { "monitorSynth",            ParameterKind::boolean,      0.0f,   1.0f,    0.0f, 0.0f,  0 },
         { "monitorSynthLevelDb",     ParameterKind::floatRange, -60.0f,   0.0f,  -12.0f, 0.0f,  0 },
         { "inputPassThrough",        ParameterKind::boolean,      0.0f,   1.0f,    1.0f, 0.0f,  0 },
-        { "inputPassThroughLevelDb", ParameterKind::floatRange, -60.0f,   0.0f,   -6.0f, 0.0f,  0 }
+        { "inputPassThroughLevelDb", ParameterKind::floatRange, -60.0f,   0.0f,   -6.0f, 0.0f,  0 },
+        { "bendAnchor",              ParameterKind::boolean,      0.0f,   1.0f,    0.0f, 0.0f,  0 }
     };
 
     const auto expectedCount = static_cast<int> (sizeof (expected) / sizeof (expected[0]));
     const auto count = getParameterCount();
 
-    CHECK (count == 25);
+    CHECK (count == 26);
     REQUIRE (count == expectedCount);
 
     const auto* descriptors = getParameterDescriptors();
@@ -99,7 +100,8 @@ TEST_CASE ("the named parameter indices match the table order")
         "noteMode", "chordType", "legatoMode", "bendRangeSemitones",
         "bendDeadZoneCents", "velocityMode", "fixedVelocity", "scaleRoot",
         "scaleType", "octaveShift", "transpose", "midiChannel", "monitorSynth",
-        "monitorSynthLevelDb", "inputPassThrough", "inputPassThroughLevelDb"
+        "monitorSynthLevelDb", "inputPassThrough", "inputPassThroughLevelDb",
+        "bendAnchor"
     };
 
     const auto enumCount = static_cast<int> (sizeof (idsInEnumOrder) / sizeof (idsInEnumOrder[0]));

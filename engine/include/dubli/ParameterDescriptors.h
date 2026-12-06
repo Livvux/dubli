@@ -71,6 +71,7 @@ enum ParameterIndex
     paramMonitorSynthLevelDb,
     paramInputPassThrough,
     paramInputPassThroughLevelDb,
+    paramBendAnchor,
     numParameters
 };
 
