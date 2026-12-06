@@ -51,6 +51,14 @@ public:
             if (output != nullptr)
                 output->sendMessageNow (juce::MidiMessage (event.status, event.data1, event.data2));
         }
+
+        // Send what is left, such as the note-offs queued when the device
+        // stopped on the way out, so nothing hangs on the port.
+        const juce::ScopedLock lock (outputLock);
+
+        for (MidiEvent event; queue.pop (event);)
+            if (output != nullptr)
+                output->sendMessageNow (juce::MidiMessage (event.status, event.data1, event.data2));
     }
 
 private:
@@ -157,6 +165,24 @@ void StandaloneApp::audioDeviceAboutToStart (juce::AudioIODevice* device)
 
 void StandaloneApp::audioDeviceStopped()
 {
+    // The audio callback has stopped, so this thread may end the notes itself
+    // and queue the note-offs for the port; waiting for the next callback
+    // would leave them hanging if the device never comes back.
+    struct QueueSink : MidiEventSink
+    {
+        StandaloneApp& app;
+        explicit QueueSink (StandaloneApp& a) : app (a) {}
+
+        void handle (const MidiEvent& event) override
+        {
+            auto stamped = event;
+            stamped.sampleIndex = app.samplesProcessed;
+            app.midiQueue.push (stamped);
+            app.recorder.record (stamped);
+        }
+    } sink (*this);
+
+    processor.getEngine().flush (sink);
     processor.releaseResources();
 }
 

@@ -30,7 +30,8 @@ add_executable(dubli_tests
     test_monitor_synth.cpp
     test_spsc_queue.cpp
     test_recorder.cpp
-    test_preset_store.cpp)
+    test_preset_store.cpp
+    test_stuck_notes.cpp)
 
 find_package(Threads REQUIRED)
 

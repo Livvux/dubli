@@ -89,6 +89,11 @@ jobs:
       - name: Build the VST3
         run: cmake --build build --config Release --target Dubli_VST3
 
+      - name: Processor tests
+        run: |
+          cmake --build build --config Release --target dubli_plugin_tests
+          ctest --test-dir build -C Release -R dubli_plugin_tests --output-on-failure
+
       # No continue-on-error here: the installer ships the app, so a silent
       # failure would produce a package that is missing half its contents.
       - name: Build the standalone app

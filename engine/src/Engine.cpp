@@ -14,6 +14,10 @@ Engine::Engine (PitchEstimator& estimatorIn)
 
 void Engine::prepare (double newSampleRate, int newMaxBlockSize)
 {
+    // The synth downstream still holds whatever was sounding; keep the
+    // note-offs for the first block after this.
+    pendingCount = scaleMapper.flush (pendingEvents.data(), static_cast<int> (pendingEvents.size()));
+
     sampleRate   = newSampleRate;
     maxBlockSize = std::max (newMaxBlockSize, 16);
 
@@ -94,6 +98,20 @@ void Engine::process (const float* mono, int numSamples, int64_t startSample, Mi
     if (mono == nullptr || numSamples <= 0)
         return;
 
+    flushSample = startSample;
+
+    for (int i = 0; i < pendingCount; ++i)
+    {
+        auto event = pendingEvents[static_cast<std::size_t> (i)];
+        event.sampleIndex = startSample;
+        sink.handle (event);
+    }
+
+    pendingCount = 0;
+
+    if (flushRequested.exchange (false, std::memory_order_acq_rel))
+        flush (sink);
+
     if (params.bypass)
     {
         flush (sink);
@@ -109,6 +127,8 @@ void Engine::process (const float* mono, int numSamples, int64_t startSample, Mi
         processChunk (mono + offset, count, startSample + offset, sink);
         offset += count;
     }
+
+    flushSample = startSample + numSamples;
 }
 
 void Engine::processChunk (const float* mono, int numSamples, int64_t startSample, MidiEventSink& sink) noexcept
@@ -169,23 +189,24 @@ void Engine::processChunk (const float* mono, int numSamples, int64_t startSampl
 
 void Engine::flush (MidiEventSink& sink) noexcept
 {
+    const auto send = [this, &sink] (int count)
+    {
+        for (int m = 0; m < count; ++m)
+        {
+            auto event = midiEvents[static_cast<std::size_t> (m)];
+            event.sampleIndex = flushSample;
+            sink.handle (event);
+        }
+    };
+
     const auto trackerCount = noteTracker.flush (trackerEvents.data(),
                                                  static_cast<int> (trackerEvents.size()));
 
     for (int e = 0; e < trackerCount; ++e)
-    {
-        const auto midiCount = scaleMapper.process (trackerEvents[static_cast<std::size_t> (e)],
-                                                    midiEvents.data(),
-                                                    static_cast<int> (midiEvents.size()));
+        send (scaleMapper.process (trackerEvents[static_cast<std::size_t> (e)],
+                                   midiEvents.data(), static_cast<int> (midiEvents.size())));
 
-        for (int m = 0; m < midiCount; ++m)
-            sink.handle (midiEvents[static_cast<std::size_t> (m)]);
-    }
-
-    const auto midiCount = scaleMapper.flush (midiEvents.data(), static_cast<int> (midiEvents.size()));
-
-    for (int m = 0; m < midiCount; ++m)
-        sink.handle (midiEvents[static_cast<std::size_t> (m)]);
+    send (scaleMapper.flush (midiEvents.data(), static_cast<int> (midiEvents.size())));
 
     previousGateOpen = false;
     hasNoteOnLatency  = false;

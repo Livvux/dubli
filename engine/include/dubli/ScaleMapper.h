@@ -41,7 +41,8 @@ public:
     /** Maps one tracker event to MIDI messages. Returns how many were written. */
     int process (const TrackerEvent& event, MidiEvent* out, int maxOut) noexcept;
 
-    /** Releases any held notes. Returns how many messages were written. */
+    /** Releases any held notes and recentres a held bend. Returns how many
+        messages were written. */
     int flush (MidiEvent* out, int maxOut) noexcept;
 
     int getHeldNoteCount() const noexcept { return heldCount; }
