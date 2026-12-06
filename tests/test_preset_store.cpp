@@ -5,8 +5,10 @@
 #include "dubli/ScaleTables.h"
 
 #include <algorithm>
+#include <clocale>
 #include <filesystem>
 #include <fstream>
+#include <locale>
 #include <string>
 
 using namespace dubli;
@@ -168,6 +170,8 @@ TEST_CASE ("a malformed line does not lose the rest of a preset")
         file << "sensitivity=0.5\n";
         file << "this-is-not-a-pair\n";
         file << "hpfHz=not-a-number\n";
+        file << "gateThresholdDb=nan\n";
+        file << "transpose=inf\n";
         file << "inputGainDb=3\n";
     }
 
@@ -190,6 +194,40 @@ TEST_CASE ("loading a preset that does not exist fails cleanly")
     PresetValues loaded { { "keep", 1.0f } };
     CHECK_FALSE (store.load ("Nothing here", loaded));
     CHECK (loaded.size() == 1);   // untouched
+
+    clearTestDirectory();
+}
+
+TEST_CASE ("a preset reads and writes the same in a decimal-comma locale")
+{
+    // A host may switch the whole process to the user's locale.
+    const std::string previousC = std::setlocale (LC_ALL, nullptr);
+    const auto previous = std::locale();
+
+    try
+    {
+        std::locale::global (std::locale ("de_DE.UTF-8"));
+    }
+    catch (const std::runtime_error&)
+    {
+        return;   // this system has no such locale, so there is nothing to test
+    }
+
+    clearTestDirectory();
+
+    PresetStore store (testDirectory());
+
+    REQUIRE (store.save ("Comma", { { "sensitivity", 0.75f }, { "pitchRangeHighHz", 1500.0f } }));
+
+    PresetValues loaded;
+    REQUIRE (store.load ("Comma", loaded));
+
+    std::locale::global (previous);
+    std::setlocale (LC_ALL, previousC.c_str());
+
+    REQUIRE (loaded.size() == 2);
+    CHECK (loaded[0].second == doctest::Approx (0.75f));
+    CHECK (loaded[1].second == doctest::Approx (1500.0f));
 
     clearTestDirectory();
 }
