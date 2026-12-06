@@ -230,16 +230,24 @@ int ScaleMapper::process (const TrackerEvent& event, MidiEvent* out, int maxOut)
 
     switch (event.type)
     {
+        case TrackerEvent::Type::noteChange:
         case TrackerEvent::Type::noteOn:
         {
-            // Anything still held from a previous note must go first.
-            produced = releaseHeld (out, maxOut, produced, event.sampleIndex);
-
             const auto transposed = event.continuousMidi
                                   + static_cast<float> (settings.transpose)
                                   + 12.0f * static_cast<float> (settings.octaveShift);
 
             const auto snapped = snap (transposed, lastSnappedNote);
+
+            // A legato move that lands on the note already held (the scale lock
+            // maps both pitches to it) is no new note: let the bend follow it.
+            if (event.type == TrackerEvent::Type::noteChange && heldCount > 0 && snapped == lastSnappedNote)
+                return process ({ TrackerEvent::Type::pitchUpdate, event.sampleIndex, event.continuousMidi,
+                                  event.rmsDb, 0 }, out, maxOut);
+
+            // Anything still held from a previous note must go first.
+            produced = releaseHeld (out, maxOut, produced, event.sampleIndex);
+
             lastSnappedNote = snapped;
 
             int notes[maxChordNotes] = {};

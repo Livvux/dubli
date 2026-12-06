@@ -421,3 +421,27 @@ TEST_CASE ("process does not allocate")
 
     CHECK (dubli::test::allocationCount() == 0);
 }
+
+TEST_CASE ("a legato change the scale lock maps onto the held note is no new note")
+{
+    ScaleMapper mapper;
+    mapper.prepare (48000.0, 128);
+
+    auto settings = chromaticSettings();
+    settings.scaleType = ScaleType::major;   // C major: C# is not in it
+    settings.bendRangeSemitones = 2;
+    mapper.setSettings (settings);
+
+    std::vector<MidiEvent> events;
+    run (mapper, makeEvent (TrackerEvent::Type::noteOn, 60.0f), events);
+    run (mapper, makeEvent (TrackerEvent::Type::noteChange, 60.9f), events);   // C#, snaps back to C
+
+    CHECK (noteOns (events) == std::vector<int> { 60 });
+    CHECK (std::none_of (events.begin(), events.end(), isNoteOff));
+
+    // A change that lands on another scale note ends the old note first.
+    run (mapper, makeEvent (TrackerEvent::Type::noteChange, 62.0f), events);
+
+    CHECK (noteOns (events) == std::vector<int> { 60, 62 });
+    CHECK (std::count_if (events.begin(), events.end(), isNoteOff) == 1);
+}

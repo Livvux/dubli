@@ -11,7 +11,9 @@ namespace dubli
     correct even under scale lock. */
 struct TrackerEvent
 {
-    enum class Type { noteOn, noteOff, pitchUpdate };
+    /** noteChange is a legato move to a new note while one sounds: it ends the
+        old note and starts the new one, unless both map to the same note. */
+    enum class Type { noteOn, noteOff, pitchUpdate, noteChange };
 
     Type    type           = Type::noteOn;
     int64_t sampleIndex    = 0;
@@ -31,11 +33,20 @@ public:
     struct Settings
     {
         int   stabilizationHops    = 2;
-        float toleranceCents       = 35.0f;
+        float toleranceCents       = 35.0f;  ///< a starting note may waver this much either side
+        float settleCents          = 25.0f;  ///< a run this narrow counts as settled while sounding
         int   releaseHops          = 3;
         int   legatoHops           = 3;
         float legatoThresholdCents = 200.0f;
+        int   adjacentHops         = 3;      ///< settling for a move of one semitone
+        float adjacentThresholdCents = 60.0f;
         float minConfidence        = 0.7f;
+        float reattackDipDb        = 0.0f;   ///< a level dip this deep below the peak ... (0 = off)
+        float reattackRiseDb       = 6.0f;   ///< ... and a rise this high from its bottom ...
+        int   reattackHops         = 37;     ///< ... within this many hops re-attacks
+        float levelDecayDbPerHop   = 0.05f;  ///< how fast the remembered peak level falls
+        float doubtfulConfidence   = 0.0f;   ///< a start below this confidence ...
+        int   doubtfulHops         = 0;      ///< ... needs this many extra steady hops
         float gateThresholdDb      = -45.0f;
         VelocityMode velocityMode  = VelocityMode::fromLevel;
         int   fixedVelocity        = 100;
@@ -64,14 +75,32 @@ private:
 
     int velocityFor (float rmsDb) const noexcept;
 
+    /** The candidate pitch is the mean of the hops it has held steady for, so
+        a note is named after where the voice sits, not after one frame. */
+    void startCandidate (float midi) noexcept;
+    void startLevel (float levelDb) noexcept;
+
+    /** False when the pitch would stretch the run wider than spreadCents. */
+    bool extendCandidate (float midi, float spreadCents) noexcept;
+
+    /** Moves the sounding note to `midi` as the legato mode says. */
+    int changeNote (float midi, const HopFrame& frame, TrackerEvent* out, int maxOut, int produced) noexcept;
+
     Settings settings;
     TrackerState state = TrackerState::idle;
 
     float   noteMidi      = 0.0f;   ///< rounded pitch of the sounding note
-    float   candidateMidi = 0.0f;
+    float   candidateMidi = 0.0f;   ///< mean pitch of the steady hops so far
+    float   candidateSum  = 0.0f;
+    float   candidateLow  = 0.0f;
+    float   candidateHigh = 0.0f;
+    float   candidateMinConfidence = 0.0f;
+    float   levelPeakDb   = -100.0f;   ///< the note's loudest level, slowly decaying
+    float   levelLowDb    = -100.0f;   ///< bottom of the current dip
+    bool    dipped        = false;
+    int     hopsSinceLow  = 0;
     int     stableHops    = 0;
     int     releaseCount  = 0;
-    int     legatoCount   = 0;
     int64_t lastSampleIndex = 0;
     float   lastRmsDb     = -100.0f;
 };

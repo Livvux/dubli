@@ -38,6 +38,7 @@ void Engine::prepare (double newSampleRate, int newMaxBlockSize)
 
     previousGateOpen  = false;
     gateOpenedSample  = 0;
+    awaitingFirstNote = false;
     lastNoteOnLatency = 0;
     hasNoteOnLatency  = false;
     lastF0            = 0.0f;
@@ -63,16 +64,37 @@ void Engine::applyParams() noexcept
     estimatorSettings.minConfidence    = minConfidence;
     estimator.setSettings (estimatorSettings);
 
+    // Timings are in seconds and become hops here, so they hold at any rate.
+    const auto hopSeconds = static_cast<double> (std::max (estimator.getHopSize(), 1)) / sampleRate;
+    const auto hops = [hopSeconds] (double seconds) { return std::max (1, static_cast<int> (std::lround (seconds / hopSeconds))); };
+
     NoteTracker::Settings trackerSettings;
     trackerSettings.stabilizationHops =
         std::clamp (1 + static_cast<int> (std::lround (params.stabilization * 2.0f)), 1, 4);
     trackerSettings.toleranceCents  = 35.0f;
-    trackerSettings.releaseHops     = 3;
-    trackerSettings.legatoHops      = 3;
-    trackerSettings.legatoThresholdCents = params.bendRangeSemitones > 0
-                                       ? 100.0f * static_cast<float> (params.bendRangeSemitones)
-                                       : 60.0f;
+    trackerSettings.releaseHops     = hops (releaseSeconds);
+    trackerSettings.legatoHops      = hops (legatoSeconds);
+    trackerSettings.adjacentHops    = hops (adjacentSeconds);
+    trackerSettings.adjacentThresholdCents = adjacentThresholdCents;
+
+    // Retrigger and off change notes as soon as the voice settles on another
+    // one; only bend mode holds the note for as far as the bend reaches.
+    trackerSettings.legatoThresholdCents = params.legatoMode == LegatoMode::bend && params.bendRangeSemitones > 0
+                                         ? std::max (legatoThresholdCents, 100.0f * static_cast<float> (params.bendRangeSemitones))
+                                         : legatoThresholdCents;
     trackerSettings.minConfidence   = minConfidence;
+    trackerSettings.reattackDipDb   = reattackDipDb;
+    trackerSettings.reattackRiseDb  = reattackRiseDb;
+    trackerSettings.levelDecayDbPerHop = static_cast<float> (levelDecayDbPerSecond * hopSeconds);
+    trackerSettings.reattackHops    = hops (reattackSeconds);
+
+    // Stable trades note-on latency for fewer wrong starts; the §7 latency
+    // targets do not apply to it.
+    if (params.latencyMode == LatencyMode::stable)
+    {
+        trackerSettings.doubtfulConfidence = stableStartConfidence;
+        trackerSettings.doubtfulHops       = hops (stableStartSeconds);
+    }
     trackerSettings.gateThresholdDb = params.gateThresholdDb;
     trackerSettings.velocityMode    = params.velocityMode;
     trackerSettings.fixedVelocity   = params.fixedVelocity;
@@ -140,7 +162,10 @@ void Engine::processChunk (const float* mono, int numSamples, int64_t startSampl
     const auto gateOpen = conditioner.isGateOpen();
 
     if (gateOpen && ! previousGateOpen)
-        gateOpenedSample = startSample;
+    {
+        gateOpenedSample  = startSample;
+        awaitingFirstNote = true;
+    }
 
     previousGateOpen = gateOpen;
 
@@ -156,6 +181,7 @@ void Engine::processChunk (const float* mono, int numSamples, int64_t startSampl
         frame.f0Hz        = estimate.f0Hz;
         frame.confidence  = estimate.confidence;
         frame.rmsDb       = estimate.rmsDb;
+        frame.levelDb     = conditioner.getLevelDb();
         frame.gateOpen    = gateOpen;
 
         onsetDetector.process (frame);
@@ -170,10 +196,13 @@ void Engine::processChunk (const float* mono, int numSamples, int64_t startSampl
         {
             const auto& trackerEvent = trackerEvents[static_cast<std::size_t> (e)];
 
-            if (trackerEvent.type == TrackerEvent::Type::noteOn)
+            // Only the first note after the gate opens measures latency; a
+            // later attack in the same phrase did not start at the gate.
+            if (trackerEvent.type == TrackerEvent::Type::noteOn && awaitingFirstNote)
             {
                 lastNoteOnLatency = trackerEvent.sampleIndex - gateOpenedSample;
                 hasNoteOnLatency  = true;
+                awaitingFirstNote = false;
             }
 
             const auto midiCount = scaleMapper.process (trackerEvent, midiEvents.data(),

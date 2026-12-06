@@ -215,7 +215,7 @@ public:
 - **Fallback:** if no window qualifies, report the best-confidence estimate with its confidence clamped **below** the tracker's minimum. The pitch may inform the UI, but it must never start a note. This was a real bug found in M1: passing the raw confidence through started a spurious note at every low onset.
 - The 256-sample window is used only for high pitches and is gated on high confidence, since two periods is the theoretical minimum and is less robust.
 - The 4096-sample window is enabled only when `pitchRangeLowHz` < 59 Hz, so vocal users never pay its latency. Bass tracking is inherently high-latency and the UI says so.
-- `latencyMode` (Low / Balanced / Stable) sets `periodsPerWindow` to 2.0 / 2.5 / 3.5, trading latency against robustness. This is the mockup's green "Low Latency" pill; the mockup's state corresponds to `latencyMode = Low`.
+- `latencyMode` (Low / Balanced / Stable) was meant to set `periodsPerWindow` to 2.0 / 2.5 / 3.5, trading latency against robustness; that is not built. Stable instead makes doubtful note starts wait (§6.4). This is the mockup's green "Low Latency" pill; the mockup's state corresponds to `latencyMode = Low`.
 
 **Model slot:** `ScriptedEstimator` returns a canned estimate sequence and is used in tests to prove the engine is estimator-agnostic. The ONNX backend is sub-project C and will implement the same interface.
 
@@ -239,9 +239,12 @@ Idle ──gate open + confident pitch──► Pending ──N stable hops─�
 ```
 
 - The tracker works in **continuous pitch space** (e.g. 60.37 semitones), not in snapped notes, so the mapper can decide the output note and the bend stays correct under scale lock.
-- **Pending → Sounding** after `stabilizationHops` consecutive hops within 35 cents of the candidate note. Default 2 hops, which is what the §7 latency model assumes. A strong onset takes a fast path when `sensitivity` is high.
-- **Legato:** if the pitch leaves the current note by more than the bend range (or by 60 cents when bend is disabled) and stays away for 3 hops, the three modes differ: **Retrigger** ends the note and starts the new one immediately; **Bend** keeps the note and lets pitch bend carry the move; **Off** ends the note and lets the new pitch start a fresh note through the normal debounce.
-- **Release:** `releaseHops` = 3 consecutive hops below gate or confidence end the note; a shorter dropout returns to Sounding without a new note-on.
+- **Pending → Sounding** after `stabilizationHops` consecutive hops within 35 cents either side of the run; the note is named from the run's mean pitch, not its last hop. Default 2 hops, which is what the §7 latency model assumes. A strong onset takes a fast path when `sensitivity` is high.
+- **Legato:** the note follows the voice only once it has *settled*: a run of hops whose spread stays within 25 cents, sitting more than 60 cents from the held note (past the boundary to the next semitone), held for 11 ms, or 70 cents and 16 ms for a move of one semitone. A glide faster than about 2 cents per ms passing through, or vibrato around the note, never settles; vibrato whose swing reaches more than 70 cents from the note does change it at the peaks. A note named while the voice was still scooping in is corrected the same way. The threshold no longer depends on the bend range. Then the three modes differ: **Retrigger** sends one `noteChange`, which the scale mapper turns into note-off plus note-on, or into a bend when the scale lock maps both pitches onto the held note; **Bend** keeps the note and lets pitch bend carry the move, up to the bend range; **Off** ends the note and lets the new pitch start a fresh note through the normal debounce.
+- **Re-articulation:** the same note sung again ("da-da") re-attacks when the 10 ms input level drops 10 dB below the note's remembered peak (which decays at 6 dB/s) and rises 6 dB from the bottom of that dip within 100 ms. A slower swell is phrasing, not an attack. The new note starts through Pending, so a new syllable on a new pitch is one note.
+- **Release:** 16 ms below gate or confidence end the note; a shorter dropout returns to Sounding without a new note-on when the pitch comes back within 60 cents of the held note.
+- **Stable latency mode:** a start whose confidence dipped below 0.9 waits 21 ms longer. This is the only effect of `latencyMode` in the engine today; the §7 targets do not apply to it. The factory presets that pick Stable start notes that much later.
+- Timings and thresholds were tuned on real solo singing with `tests/bench/dubli_accuracy` (see [measurements](../../measurements.md)).
 - **Velocity:** `1 + 126 · clamp((rmsDb − gateThresholdDb) / (−6 − gateThresholdDb), 0, 1)`, rounded, using the RMS at note-on — or `fixedVelocity` when `velocityMode` is Fixed.
 - **Pitch bend:** emitted at most once per hop while sounding, and only when the deviation exceeds `bendDeadZoneCents` and the quantised 14-bit value changes. One-pole smoothing with a 10 ms time constant, clamped to `bendRangeSemitones`.
 - **Invariant:** every note-on is matched by a note-off — on release, on stop/bypass, on device change, on preset load. Tested explicitly.
@@ -301,7 +304,7 @@ Host-automatable parameters use stable string IDs; new parameters are appended, 
 | `gateThresholdDb` | −70 … −10 | −45 | |
 | `sensitivity` | 0 … 1 | 0.60 | Maps to confidence threshold, stabilization and onset sensitivity |
 | `stabilization` | 0 … 1 | 0.72 | Debounce amount |
-| `latencyMode` | Low / Balanced / Stable | Balanced | Sets `periodsPerWindow` |
+| `latencyMode` | Low / Balanced / Stable | Balanced | Stable: doubtful note starts wait 21 ms (§6.4) |
 | `pitchRangeLowHz` | 29 … 200 | 65 (C2) | Drives window selection; below 59 Hz enables the 4096-sample window |
 | `pitchRangeHighHz` | 500 … 2500 | 1500 | |
 | `noteMode` | Monophonic / Chords | Monophonic | |

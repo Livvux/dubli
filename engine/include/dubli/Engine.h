@@ -53,6 +53,19 @@ public:
     /** Samples between the gate opening and the last note-on. */
     int64_t getLastNoteOnLatencySamples() const noexcept { return lastNoteOnLatency; }
 
+    /** Note segmentation, tuned on real solo singing (tests/bench/dubli_accuracy). */
+    static constexpr double releaseSeconds         = 0.016;   ///< a dropout this long ends the note
+    static constexpr double legatoSeconds          = 0.011;   ///< a new pitch must hold this long
+    static constexpr double adjacentSeconds        = 0.016;   ///< ... or this long for one semitone
+    static constexpr float  legatoThresholdCents   = 60.0f;   ///< from the held note, past the boundary
+    static constexpr float  adjacentThresholdCents = 70.0f;
+    static constexpr float  reattackDipDb          = 10.0f;   ///< "da-da": a dip this deep ...
+    static constexpr float  reattackRiseDb         = 6.0f;    ///< ... and a rise this high ...
+    static constexpr double reattackSeconds        = 0.1;     ///< ... this soon after its bottom re-attack
+    static constexpr double levelDecayDbPerSecond  = 6.0;
+    static constexpr float  stableStartConfidence  = 0.9f;    ///< Stable mode: below this a start ...
+    static constexpr double stableStartSeconds     = 0.021;   ///< ... waits this much longer
+
 private:
     void applyParams() noexcept;
     void processChunk (const float* mono, int numSamples, int64_t startSample, MidiEventSink& sink) noexcept;
@@ -88,6 +101,7 @@ private:
 
     bool    previousGateOpen = false;
     int64_t gateOpenedSample = 0;
+    bool    awaitingFirstNote = false;
     int64_t lastNoteOnLatency = 0;
     bool    hasNoteOnLatency  = false;
 

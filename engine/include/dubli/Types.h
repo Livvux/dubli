@@ -22,6 +22,7 @@ struct HopFrame
     float   f0Hz          = 0.0f;
     float   confidence    = 0.0f;
     float   rmsDb         = -100.0f;
+    float   levelDb       = -100.0f;   ///< 10 ms input level, the same span at every pitch
     bool    gateOpen      = false;
     bool    onset         = false;
     float   onsetStrength = 0.0f;
