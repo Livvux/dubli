@@ -103,6 +103,76 @@ TEST_CASE ("a sung note produces a note-on and a note-off")
     CHECK (notes[0] == 57);   // A3
 }
 
+TEST_CASE ("with the default bend range a whole-tone step still changes the note")
+{
+    AdaptiveYinEstimator estimator;
+    Engine engine (estimator);
+    engine.prepare (sampleRate, blockSize);
+
+    auto params = chromaticParams();
+    params.bendRangeSemitones = 2;
+    params.legatoMode = LegatoMode::retrigger;
+    engine.setParams (params);
+
+    // C4 then D4 sung legato, no gap.
+    const auto half = static_cast<int> (sampleRate * 0.4);
+    std::vector<float> audio (static_cast<std::size_t> (3 * half));
+    dubli::test::addVoiceLike (audio, 0, half, sampleRate, 261.63, 0.3f);
+    dubli::test::addVoiceLike (audio, half, half, sampleRate, 293.66, 0.3f);
+
+    CollectingSink sink;
+    runAudio (engine, audio, sink);
+
+    CHECK (noteNumbers (sink.events) == std::vector<int> { 60, 62 });
+    CHECK (countOns (sink.events) == countOffs (sink.events));
+}
+
+TEST_CASE ("the same note sung twice with a dip between re-attacks it")
+{
+    AdaptiveYinEstimator estimator;
+    Engine engine (estimator);
+    engine.prepare (sampleRate, blockSize);
+    engine.setParams (chromaticParams());
+
+    // "da-da" on A3: the level drops by 20 dB for 40 ms while the voice keeps
+    // its pitch, as a voiced consonant does.
+    const auto total = static_cast<int> (sampleRate * 0.8);
+    std::vector<float> audio (static_cast<std::size_t> (total));
+    dubli::test::addVoiceLike (audio, 0, total, sampleRate, 220.0, 0.3f);
+
+    const auto dipStart = static_cast<int> (sampleRate * 0.4);
+    const auto dipEnd   = dipStart + static_cast<int> (sampleRate * 0.04);
+
+    for (int i = dipStart; i < dipEnd; ++i)
+        audio[static_cast<std::size_t> (i)] *= 0.1f;
+
+    CollectingSink sink;
+    runAudio (engine, audio, sink);
+
+    CHECK (noteNumbers (sink.events) == std::vector<int> { 57, 57 });
+}
+
+TEST_CASE ("a held note with vibrato and tremolo stays one note")
+{
+    AdaptiveYinEstimator estimator;
+    Engine engine (estimator);
+    engine.prepare (sampleRate, blockSize);
+    engine.setParams (chromaticParams());
+
+    // A3 with 50 cents of vibrato and 4 dB of tremolo at 5.5 Hz, for 1.5 s.
+    const auto total = static_cast<int> (sampleRate * 1.5);
+    std::vector<float> audio (static_cast<std::size_t> (total));
+    dubli::test::addVoiceLike (audio, 0, total, sampleRate, 220.0, 0.3f, 12, 50.0, 5.5);
+
+    for (int i = 0; i < total; ++i)
+        audio[static_cast<std::size_t> (i)] *= std::pow (10.0f, -0.1f * (1.0f + std::sin (6.2831853f * 5.5f * static_cast<float> (i) / 48000.0f)));
+
+    CollectingSink sink;
+    runAudio (engine, audio, sink);
+
+    CHECK (noteNumbers (sink.events) == std::vector<int> { 57 });
+}
+
 TEST_CASE ("silence produces no MIDI at all")
 {
     AdaptiveYinEstimator estimator;
