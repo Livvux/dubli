@@ -75,6 +75,7 @@ private:
     std::unique_ptr<MidiSender> midiSender;
 
     Recorder recorder;
+    std::unique_ptr<juce::FileChooser> takeChooser;   // must outlive its asynchronous dialog
 
     int64_t samplesProcessed = 0;
     juce::String currentMidiIdentifier;

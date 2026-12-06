@@ -46,6 +46,24 @@ TEST_CASE ("a recorder captures events and builds a file")
     CHECK (bytes[3] == 'd');
 }
 
+TEST_CASE ("a take starts at its first event, however long the device has run")
+{
+    Recorder late, early;
+    late.start (48000.0);
+    early.start (48000.0);
+
+    late.record (makeEvent (48000 * 600,         0x90, 60, 100));
+    late.drain();   // drained in parts, as the app does during a take
+    late.record (makeEvent (48000 * 600 + 24000, 0x80, 60, 0));
+    late.drain();
+
+    early.record (makeEvent (0,     0x90, 60, 100));
+    early.record (makeEvent (24000, 0x80, 60, 0));
+    early.drain();
+
+    CHECK (late.build() == early.build());
+}
+
 TEST_CASE ("record does nothing when stopped")
 {
     Recorder recorder;

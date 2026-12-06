@@ -225,10 +225,11 @@ void StandaloneApp::audioDeviceIOCallbackWithContext (const float* const* inputC
 
     for (const auto metadata : midiBuffer)
     {
-        if (metadata.getMessage().getRawDataSize() < 3)
+        if (metadata.numBytes < 3)
             continue;
 
-        const auto* raw = metadata.getMessage().getRawData();
+        // Not getMessage().getRawData(): that points into a temporary.
+        const auto* raw = metadata.data;
 
         MidiEvent event;
         event.sampleIndex = samplesProcessed + metadata.samplePosition;
@@ -250,6 +251,9 @@ void StandaloneApp::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void StandaloneApp::timerCallback()
 {
+    // During the take, or a long one overflows the queue and loses events.
+    recorder.drain();
+
     // Ports come and go, but rebuilding the list while the user has the popup
     // open would be rude, so only react when the set of ports actually changed.
     juce::StringArray identifiers;
@@ -421,32 +425,32 @@ void StandaloneApp::stopRecording()
     if (recorder.getDroppedCount() > 0)
         std::cerr << "[dubli] " << recorder.getDroppedCount() << " events were dropped" << std::endl;
 
-    juce::FileChooser chooser ("Save the take",
-                               juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                                    .getChildFile ("dubli-take.mid"),
-                               "*.mid");
+    takeChooser = std::make_unique<juce::FileChooser> ("Save the take",
+                                                       juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                                                            .getChildFile ("dubli-take.mid"),
+                                                       "*.mid");
 
     // Asynchronous, so the message thread is never blocked in a modal loop.
     juce::Component::SafePointer<StandaloneApp> safe (this);
 
-    chooser.launchAsync (juce::FileBrowserComponent::saveMode
-                             | juce::FileBrowserComponent::canSelectFiles,
-                         [safe] (const juce::FileChooser& fc)
-                         {
-                             if (safe == nullptr)
-                                 return;
+    takeChooser->launchAsync (juce::FileBrowserComponent::saveMode
+                                 | juce::FileBrowserComponent::canSelectFiles,
+                             [safe] (const juce::FileChooser& fc)
+                             {
+                                 if (safe == nullptr)
+                                     return;
 
-                             const auto file = fc.getResult();
+                                 const auto file = fc.getResult();
 
-                             if (file == juce::File{})
-                                 return;
+                                 if (file == juce::File{})
+                                     return;
 
-                             const auto written = safe->recorder.writeToFile (file.getFullPathName().toStdString());
+                                 const auto written = safe->recorder.writeToFile (file.getFullPathName().toStdString());
 
-                             std::cerr << "[dubli] "
-                                       << (written ? "saved take to " : "could not write ")
-                                       << file.getFullPathName() << std::endl;
-                         });
+                                 std::cerr << "[dubli] "
+                                           << (written ? "saved take to " : "could not write ")
+                                           << file.getFullPathName() << std::endl;
+                             });
 }
 
 void StandaloneApp::handleCommand (const ShellCommand& command)

@@ -16,6 +16,7 @@ void Recorder::start (double newSampleRate)
     sampleRate = newSampleRate;
     recording  = true;
     dropped    = 0;
+    origin     = -1;
 
     writer.clear();
 
@@ -52,6 +53,10 @@ int Recorder::drain()
 
     while (queue.pop (event))
     {
+        if (origin < 0)
+            origin = event.sampleIndex;
+
+        event.sampleIndex -= origin;
         writer.addEvent (event);
         ++moved;
     }
