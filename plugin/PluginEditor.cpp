@@ -263,6 +263,7 @@ void DubliEditor::publishState()
     object->setProperty ("presets", toStringArray (shell.presets));
     object->setProperty ("currentPreset", juce::String (shell.currentPreset));
     object->setProperty ("recording", shell.recording);
+    object->setProperty ("calibrated", shell.calibrated);
 
     // The scale is a parameter rather than shell state, so work it out here.
     int classes[12] = {};

@@ -126,6 +126,10 @@ StandaloneApp::~StandaloneApp()
 {
     stopTimer();
 
+    // Save while the device is still open, or its name, rate, buffer and
+    // channels are never written.
+    saveSettings();
+
     deviceManager.removeChangeListener (this);
     deviceManager.removeAudioCallback (this);
     deviceManager.closeAudioDevice();
@@ -135,8 +139,6 @@ StandaloneApp::~StandaloneApp()
         recorder.stop();
         recorder.drain();
     }
-
-    saveSettings();
 }
 
 void StandaloneApp::resized()
@@ -497,6 +499,14 @@ void StandaloneApp::handleCommand (const ShellCommand& command)
         return;
     }
 
+    if (command.type == "setCalibrated")
+    {
+        processor.shellState().calibrated = true;
+        refreshShellState();
+        saveSettings();
+        return;
+    }
+
     if (command.type == "startRecording")
     {
         startRecording();
@@ -520,7 +530,15 @@ void StandaloneApp::saveSettings()
         settings->setValue ("audioDevice", device->getName());
         settings->setValue ("sampleRate", device->getCurrentSampleRate());
         settings->setValue ("bufferSize", device->getCurrentBufferSizeSamples());
+        settings->setValue ("inputChannels", deviceManager.getAudioDeviceSetup().inputChannels.toString (2));
     }
+
+    // Parameters too, so a calibration and every other setting survive a
+    // restart the way a DAW session keeps them for the plugin.
+    juce::MemoryBlock parameters;
+    processor.getStateInformation (parameters);
+    settings->setValue ("parameters", parameters.toBase64Encoding());
+    settings->setValue ("calibrated", processor.shellState().calibrated);
 
     settings->setValue ("midiOutput", currentMidiIdentifier);
     settings->saveIfNeeded();
@@ -541,8 +559,23 @@ void StandaloneApp::loadSettings()
         setup.sampleRate       = settings->getDoubleValue ("sampleRate", 48000.0);
         setup.bufferSize       = settings->getIntValue ("bufferSize", 256);
 
+        const auto channels = settings->getValue ("inputChannels");
+
+        if (channels.isNotEmpty())
+        {
+            setup.useDefaultInputChannels = false;
+            setup.inputChannels.parseString (channels, 2);
+        }
+
         deviceManager.setAudioDeviceSetup (setup, true);
     }
+
+    juce::MemoryBlock parameters;
+
+    if (parameters.fromBase64Encoding (settings->getValue ("parameters")) && parameters.getSize() > 0)
+        processor.setStateInformation (parameters.getData(), static_cast<int> (parameters.getSize()));
+
+    processor.shellState().calibrated = settings->getBoolValue ("calibrated", false);
 
     openMidiPort (settings->getValue ("midiOutput"));
 }

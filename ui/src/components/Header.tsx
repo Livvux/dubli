@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { Command, Param, ShellState, Telemetry } from '../bridge/types';
 import { ParamSlider } from './controls';
 
@@ -56,8 +57,9 @@ export function Header({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) 
 
 const SEGMENTS = 28;
 
-/** A segmented level meter, driven by the engine's own measurements. */
-export function Meter({ db, peakDb }: { db: number; peakDb: number }) {
+/** A segmented level meter, driven by the engine's own measurements. An
+    optional zone marks where the level should sit, in dB. */
+export function Meter({ db, peakDb, zone }: { db: number; peakDb: number; zone?: [number, number] }) {
   const toFraction = (value: number) => Math.min(1, Math.max(0, (value + 60) / 60));
   const level = toFraction(db);
   const peak = toFraction(peakDb);
@@ -73,7 +75,71 @@ export function Meter({ db, peakDb }: { db: number; peakDb: number }) {
 
         return <i key={i} className={`${on ? 'on' : ''} ${tone} ${atPeak ? 'on' : ''}`} />;
       })}
+      {zone ? (
+        <span
+          className="meter-zone"
+          style={{
+            left: `${toFraction(zone[0]) * 100}%`,
+            width: `${(toFraction(zone[1]) - toFraction(zone[0])) * 100}%`,
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** The device and channel pickers, or a note that the DAW chooses the input. */
+export function InputPicker({ state, send }: { state: ShellState | null; send: (command: Command) => void }) {
+  const deviceId = useId();
+
+  if (state?.mode === 'plugin') {
+    return (
+      <div className="daw-note">
+        The audio input is chosen by the DAW. Put Dubli on a track whose input is your interface.
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="field">
+        <label className="field-label" htmlFor={deviceId}>
+          Device
+        </label>
+        <select
+          id={deviceId}
+          value={state?.inputDevice ?? ''}
+          onChange={(event) => send({ type: 'setInputDevice', name: event.target.value })}
+        >
+          {(state?.inputDevices ?? []).map((device) => (
+            <option key={device} value={device}>
+              {device}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="field">
+        <span className="field-label">Input channel</span>
+        <div
+          className={`segmented ${(state?.inputChannels.length ?? 0) > 2 ? 'wrap' : ''}`}
+          role="group"
+          aria-label="Input channel"
+        >
+          {(state?.inputChannels ?? []).map((name, index) => (
+            <button
+              key={name}
+              type="button"
+              className={state?.activeInputChannels.includes(index) ? 'active' : ''}
+              aria-pressed={state?.activeInputChannels.includes(index)}
+              onClick={() => send({ type: 'setInputChannels', channels: [index] })}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -83,9 +149,10 @@ interface AudioPanelProps {
   telemetry: Telemetry | null;
   latencyModeLabel: string;
   send: (command: Command) => void;
+  onCalibrate: () => void;
 }
 
-export function AudioPanel({ params, state, telemetry, latencyModeLabel, send }: AudioPanelProps) {
+export function AudioPanel({ params, state, telemetry, latencyModeLabel, send, onCalibrate }: AudioPanelProps) {
   const isPlugin = state?.mode === 'plugin';
   const bufferMs =
     state && state.sampleRate > 0 ? (1000 * state.bufferSize) / state.sampleRate : 0;
@@ -94,51 +161,7 @@ export function AudioPanel({ params, state, telemetry, latencyModeLabel, send }:
     <section className="panel">
       <div className="panel-title">Audio input</div>
 
-      {isPlugin ? (
-        <div className="daw-note">
-          The audio input is chosen by the DAW. Put Dubli on a track whose input is your interface.
-        </div>
-      ) : (
-        <>
-          <div className="field">
-            <label className="field-label" htmlFor="input-device">
-              Device
-            </label>
-            <select
-              id="input-device"
-              value={state?.inputDevice ?? ''}
-              onChange={(event) => send({ type: 'setInputDevice', name: event.target.value })}
-            >
-              {(state?.inputDevices ?? []).map((device) => (
-                <option key={device} value={device}>
-                  {device}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field">
-            <span className="field-label">Input channel</span>
-            <div
-              className={`segmented ${(state?.inputChannels.length ?? 0) > 2 ? 'wrap' : ''}`}
-              role="group"
-              aria-label="Input channel"
-            >
-              {(state?.inputChannels ?? []).map((name, index) => (
-                <button
-                  key={name}
-                  type="button"
-                  className={state?.activeInputChannels.includes(index) ? 'active' : ''}
-                  aria-pressed={state?.activeInputChannels.includes(index)}
-                  onClick={() => send({ type: 'setInputChannels', channels: [index] })}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
+      <InputPicker state={state} send={send} />
 
       <ParamSlider
         label="Gain"
@@ -147,6 +170,10 @@ export function AudioPanel({ params, state, telemetry, latencyModeLabel, send }:
       />
 
       <Meter db={telemetry?.rmsDb ?? -100} peakDb={telemetry?.peakDb ?? -100} />
+
+      <button type="button" className="button" onClick={onCalibrate}>
+        Calibrate
+      </button>
 
       <div className="status-row">
         <span className="dot ok" aria-hidden="true" />

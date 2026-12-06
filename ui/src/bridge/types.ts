@@ -39,6 +39,8 @@ export interface ShellState {
   /** Pitch classes of the current scale, from the shell, so the interface never
       has to duplicate the scale tables. */
   scalePitchClasses: number[];
+  /** False until the standalone input has been calibrated once. */
+  calibrated: boolean;
 }
 
 export type Command =
@@ -53,7 +55,8 @@ export type Command =
   | { type: 'startRecording' }
   | { type: 'stopRecording' }
   | { type: 'loadPreset'; name: string }
-  | { type: 'savePreset'; name: string };
+  | { type: 'savePreset'; name: string }
+  | { type: 'setCalibrated' };
 
 export interface SliderParam {
   kind: 'slider';
