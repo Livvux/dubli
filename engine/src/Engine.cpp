@@ -86,6 +86,7 @@ void Engine::applyParams() noexcept
     trackerSettings.reattackDipDb   = reattackDipDb;
     trackerSettings.reattackRiseDb  = reattackRiseDb;
     trackerSettings.levelDecayDbPerHop = static_cast<float> (levelDecayDbPerSecond * hopSeconds);
+    trackerSettings.reattackHops    = hops (reattackSeconds);
 
     // Stable trades note-on latency for fewer wrong starts; the §7 latency
     // targets do not apply to it.
@@ -180,6 +181,7 @@ void Engine::processChunk (const float* mono, int numSamples, int64_t startSampl
         frame.f0Hz        = estimate.f0Hz;
         frame.confidence  = estimate.confidence;
         frame.rmsDb       = estimate.rmsDb;
+        frame.levelDb     = conditioner.getLevelDb();
         frame.gateOpen    = gateOpen;
 
         onsetDetector.process (frame);

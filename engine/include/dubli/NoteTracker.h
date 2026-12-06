@@ -42,7 +42,8 @@ public:
         float adjacentThresholdCents = 60.0f;
         float minConfidence        = 0.7f;
         float reattackDipDb        = 0.0f;   ///< a level dip this deep below the peak ... (0 = off)
-        float reattackRiseDb       = 6.0f;   ///< ... and a rise this high from its bottom re-attacks
+        float reattackRiseDb       = 6.0f;   ///< ... and a rise this high from its bottom ...
+        int   reattackHops         = 37;     ///< ... within this many hops re-attacks
         float levelDecayDbPerHop   = 0.05f;  ///< how fast the remembered peak level falls
         float doubtfulConfidence   = 0.0f;   ///< a start below this confidence ...
         int   doubtfulHops         = 0;      ///< ... needs this many extra steady hops
@@ -77,7 +78,7 @@ private:
     /** The candidate pitch is the mean of the hops it has held steady for, so
         a note is named after where the voice sits, not after one frame. */
     void startCandidate (float midi) noexcept;
-    void startLevel (float rmsDb) noexcept;
+    void startLevel (float levelDb) noexcept;
 
     /** False when the pitch would stretch the run wider than spreadCents. */
     bool extendCandidate (float midi, float spreadCents) noexcept;
@@ -97,6 +98,7 @@ private:
     float   levelPeakDb   = -100.0f;   ///< the note's loudest level, slowly decaying
     float   levelLowDb    = -100.0f;   ///< bottom of the current dip
     bool    dipped        = false;
+    int     hopsSinceLow  = 0;
     int     stableHops    = 0;
     int     releaseCount  = 0;
     int64_t lastSampleIndex = 0;

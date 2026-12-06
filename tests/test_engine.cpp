@@ -129,27 +129,60 @@ TEST_CASE ("with the default bend range a whole-tone step still changes the note
 
 TEST_CASE ("the same note sung twice with a dip between re-attacks it")
 {
+    // "da-da": the level drops by 20 dB for 25 ms while the voice keeps its
+    // pitch, as a voiced consonant does. Low voices are analysed with windows
+    // longer than the dip, so they are the hard case.
+    struct Case { double hz; int note; };
+
+    for (const auto& c : { Case { 220.0, 57 }, Case { 146.83, 50 }, Case { 103.83, 44 }, Case { 82.41, 40 } })
+    {
+        AdaptiveYinEstimator estimator;
+        Engine engine (estimator);
+        engine.prepare (sampleRate, blockSize);
+        engine.setParams (chromaticParams());
+
+        const auto total = static_cast<int> (sampleRate * 0.8);
+        std::vector<float> audio (static_cast<std::size_t> (total));
+        dubli::test::addVoiceLike (audio, 0, total, sampleRate, c.hz, 0.3f);
+
+        const auto dipStart = static_cast<int> (sampleRate * 0.4);
+        const auto dipEnd   = dipStart + static_cast<int> (sampleRate * 0.025);
+
+        for (int i = dipStart; i < dipEnd; ++i)
+            audio[static_cast<std::size_t> (i)] *= 0.1f;
+
+        CollectingSink sink;
+        runAudio (engine, audio, sink);
+
+        CAPTURE (c.hz);
+        CHECK (noteNumbers (sink.events) == std::vector<int> { c.note, c.note });
+    }
+}
+
+TEST_CASE ("a note that fades and swells again is not re-attacked")
+{
     AdaptiveYinEstimator estimator;
     Engine engine (estimator);
     engine.prepare (sampleRate, blockSize);
     engine.setParams (chromaticParams());
 
-    // "da-da" on A3: the level drops by 20 dB for 40 ms while the voice keeps
-    // its pitch, as a voiced consonant does.
-    const auto total = static_cast<int> (sampleRate * 0.8);
+    // A3 fading by 15 dB over 400 ms, then swelling back over 400 ms.
+    const auto total = static_cast<int> (sampleRate * 1.2);
     std::vector<float> audio (static_cast<std::size_t> (total));
     dubli::test::addVoiceLike (audio, 0, total, sampleRate, 220.0, 0.3f);
 
-    const auto dipStart = static_cast<int> (sampleRate * 0.4);
-    const auto dipEnd   = dipStart + static_cast<int> (sampleRate * 0.04);
-
-    for (int i = dipStart; i < dipEnd; ++i)
-        audio[static_cast<std::size_t> (i)] *= 0.1f;
+    for (int i = 0; i < total; ++i)
+    {
+        const auto t = static_cast<float> (i) / 48000.0f;
+        const auto db = t < 0.2f ? 0.0f : t < 0.6f ? -15.0f * (t - 0.2f) / 0.4f
+                      : t < 1.0f ? -15.0f + 15.0f * (t - 0.6f) / 0.4f : 0.0f;
+        audio[static_cast<std::size_t> (i)] *= std::pow (10.0f, db / 20.0f);
+    }
 
     CollectingSink sink;
     runAudio (engine, audio, sink);
 
-    CHECK (noteNumbers (sink.events) == std::vector<int> { 57, 57 });
+    CHECK (noteNumbers (sink.events) == std::vector<int> { 57 });
 }
 
 TEST_CASE ("a held note with vibrato and tremolo stays one note")

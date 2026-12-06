@@ -58,29 +58,42 @@ figure to compare with.
 - Odd-numbered singers were the dev set for tuning. A few early sweeps read
   the combined figure, so the holdout is not strictly clean.
 
-All 40 takes, 64-sample blocks:
+All 40 takes, 64-sample blocks. "Off" is the median note-off delay against
+the annotated note end.
 
-| Engine | Bend | Notes (ref 2237) | Note F1 | Onset F1 | False/min | Right note | From silence | Legato |
-|---|---|---|---|---|---|---|---|---|
-| `main` `acf4a54` | 2 (default) | 3168 | 22.5 | 59.1 | 115 | 39.7 % | 6.8 ms | 18.8 ms |
-| `main` `acf4a54` | 0 | 7790 | 29.4 | 42.3 | 416 | 69.8 % | 6.8 ms | 6.3 ms |
-| This change | 2 (default) or 0 | 5155 | 28.2 | 52.0 | 237 | 68.3 % | 6.2 ms | 17.4 ms |
-| This change, Stable mode | 2 | 4355 | 30.3 | 59.5 | 176 | 70.6 % | 27.8 ms | 21.0 ms |
-| This change, perfect F0 | 2 | 4040 | 39.9 | 62.5 | 153 | 69.6 % | — | — |
+| Engine | Bend | Notes (ref 2237) | Note F1 | Onset F1 | False/min | Right note | From silence | Legato | Off |
+|---|---|---|---|---|---|---|---|---|---|
+| `main` `acf4a54` | 2 (default) | 3168 | 22.5 | 59.1 | 115 | 39.7 % | 6.8 ms | 18.8 ms | 41.9 ms |
+| `main` `acf4a54` | 0 | 7790 | 29.4 | 42.3 | 416 | 69.8 % | 6.8 ms | 6.3 ms | −10.3 ms |
+| This change | 2 (default) or 0 | 4873 | 29.5 | 54.3 | 216 | 68.5 % | 6.2 ms | 16.6 ms | 30.8 ms |
+| This change, Stable mode | 2 | 4190 | 31.1 | 61.0 | 164 | 71.1 % | 27.8 ms | 21.5 ms | 33.5 ms |
+| This change, perfect F0 | 2 | 4019 | 40.1 | 63.0 | 151 | 69.5 % | — | — | — |
 
-- With the default bend range of 2 the old tracker never changed note for a
-  step of two semitones or less, so it held the wrong note 60 % of the time.
-- Against the old tracker without bend, this change halves the short
-  fragments and cuts false notes by 43 %, for 1.2 points of note F1 and
-  1.5 points of right note. Most of that price is the "da-da" re-attack, which
-  finds 113 of 261 notes sung again on the same pitch (was 51 with bend 2).
-- Holdout singers alone: note F1 20.6 → 26.5, right note 40.8 → 65.0 at the
-  default bend; false notes 459 → 251 per minute against the old tracker
-  without bend.
-- Block 512 gives the same figures within 0.2 points. With the key set to the
-  take's best-fitting major or minor key, right note is 64.4 % (was 48.7 %).
-- "Perfect F0" feeds the annotated pitch through the same tracker: with a
-  flawless estimator note F1 would be about 40, still far from the human 71.
-  Note formation, not pitch estimation, is where the remaining error is.
+- **Default bend of 2:** the old tracker never changed the MIDI note for a
+  step of two semitones or less and left the pitch to the bend, so the note
+  number was wrong 60 % of the time. Now the note changes; the price is more
+  note-ons, so false notes rise from 115 to 216 per minute and onset F1 falls
+  from 59.1 to 54.3.
+- **Against the old tracker without bend:** note F1 and right note are level
+  (29.4 → 29.5, 69.8 → 68.5 %), false notes fall by 48 % and fragments under
+  50 ms from 4554 to 1641. Notes still fragment, just less.
+- **"da-da":** 114 of 261 notes sung again on the same pitch are found (93
+  without the level re-attack, 51 with the old tracker at bend 2), for 7 more
+  false notes per minute.
+- **Release:** a dropout now has to last 16 ms instead of 8 ms before the note
+  ends.
+- **Holdout singers alone, default bend:** note F1 20.6 → 27.6, right note
+  40.8 → 65.3 %.
+- **Annotator 2 as the reference:** note F1 20.0 → 25.4, right note
+  39.7 → 67.5 % at the default bend.
+- **Other settings:** block 512 is within 0.6 points. With the key set to the
+  take's best-fitting major or minor key, note F1 is 30.4 and right note
+  64.5 % (was 26.5 and 48.7 %).
+- **Perfect F0** feeds the annotated pitch through the same tracker: even a
+  flawless estimator would score note F1 about 40, against the human 71. Note
+  formation, not pitch estimation, is where most of the error is.
+- **Known limit:** vibrato whose swing reaches more than 70 cents from the
+  note (for example sung 40 cents sharp with 40 cents of vibrato) changes the
+  note at the peaks.
 - `dubli_bench` latency is unchanged in every rate and block size above; CPU
   3.6–3.9 % of one core on the same machine.

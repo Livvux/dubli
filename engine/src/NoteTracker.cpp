@@ -79,7 +79,7 @@ int NoteTracker::process (const HopFrame& frame, TrackerEvent* out, int maxOut) 
                                        frame.sampleIndex, continuousMidi, frame.rmsDb,
                                        velocityFor (frame.rmsDb));
                     state = TrackerState::sounding;
-                    startLevel (frame.rmsDb);
+                    startLevel (frame.levelDb);
                 }
             }
             break;
@@ -109,7 +109,7 @@ int NoteTracker::process (const HopFrame& frame, TrackerEvent* out, int maxOut) 
                                           frame.sampleIndex, candidateMidi, frame.rmsDb,
                                           velocityFor (frame.rmsDb));
                     state       = TrackerState::sounding;
-                    startLevel (frame.rmsDb);
+                    startLevel (frame.levelDb);
                 }
             }
             else
@@ -134,13 +134,24 @@ int NoteTracker::process (const HopFrame& frame, TrackerEvent* out, int maxOut) 
             // so only the level can tell a new attack from a held note.
             if (settings.reattackDipDb > 0.0f)
             {
-                levelPeakDb = std::max (levelPeakDb - settings.levelDecayDbPerHop, frame.rmsDb);
-                levelLowDb  = std::min (levelLowDb, frame.rmsDb);
+                const auto level = frame.levelDb;
 
-                if (frame.rmsDb < levelPeakDb - settings.reattackDipDb)
+                levelPeakDb = std::max (levelPeakDb - settings.levelDecayDbPerHop, level);
+
+                if (level < levelLowDb)
+                {
+                    levelLowDb   = level;
+                    hopsSinceLow = 0;
+                }
+                else
+                {
+                    ++hopsSinceLow;
+                }
+
+                if (level < levelPeakDb - settings.reattackDipDb)
                     dipped = true;
 
-                if (dipped && frame.rmsDb > levelLowDb + settings.reattackRiseDb)
+                if (dipped && level > levelLowDb + settings.reattackRiseDb)
                 {
                     // End the note and start the next one the normal way, so
                     // a new syllable on a new pitch is one note, not two.
@@ -153,7 +164,15 @@ int NoteTracker::process (const HopFrame& frame, TrackerEvent* out, int maxOut) 
                 }
 
                 if (! dipped)
-                    levelLowDb = frame.rmsDb;
+                {
+                    levelLowDb   = level;
+                    hopsSinceLow = 0;
+                }
+                else if (hopsSinceLow > settings.reattackHops)
+                {
+                    // A slow swell after a fade is phrasing, not a new attack.
+                    startLevel (level);
+                }
             }
 
             produced = append (out, maxOut, produced, TrackerEvent::Type::pitchUpdate,
@@ -227,11 +246,12 @@ int NoteTracker::changeNote (float midi, const HopFrame& frame, TrackerEvent* ou
     return produced;
 }
 
-void NoteTracker::startLevel (float rmsDb) noexcept
+void NoteTracker::startLevel (float levelDb) noexcept
 {
-    levelPeakDb = rmsDb;
-    levelLowDb  = rmsDb;
-    dipped      = false;
+    levelPeakDb  = levelDb;
+    levelLowDb   = levelDb;
+    hopsSinceLow = 0;
+    dipped       = false;
 }
 
 void NoteTracker::startCandidate (float midi) noexcept
