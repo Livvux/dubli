@@ -1,16 +1,23 @@
-# Windows build for the VST3 plugin, plus the engine tests on Windows.
+# Windows build for the VST3 plugin, the standalone app and a per-user
+# installer, plus the engine tests on Windows.
 #
-# The project has only ever been built on macOS, so this workflow is the first
-# place Windows is compiled at all. It uploads the plugin as an artifact; it
-# does not publish a release, so a Windows build is never attached to a release
-# without someone looking at it first.
+# The project has only ever been run on macOS, so this workflow is the first
+# place Windows is compiled at all. It uploads artifacts; it does not publish a
+# release, so a Windows build is never attached to a release without someone
+# looking at it first.
 #
-# Run it by hand from the Actions tab, or let a v* tag trigger it.
+# Run it by hand from the Actions tab and give it the version to put in the file
+# names, or let a v* tag trigger it, in which case the tag names the version.
 
 name: Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version for the file names, e.g. 0.1.0-alpha.2'
+        required: false
+        default: '0.1.0-alpha.2'
   push:
     tags:
       - 'v*'
@@ -31,8 +38,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-  vst3:
-    name: VST3 plugin (x64)
+  windows:
+    name: VST3, app and installer (x64)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +47,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Resolve the version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = '${{ inputs.version }}'
+          if (-not $version) { $version = '${{ github.ref_name }}' -replace '^v', '' }
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
+            throw "Unexpected version: $version"
+          }
+          Write-Host "Version: $version"
+          "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Install interface dependencies
         working-directory: ui
@@ -69,34 +89,50 @@ jobs:
       - name: Build the VST3
         run: cmake --build build --config Release --target Dubli_VST3
 
-      # The standalone app has never been compiled on Windows either. It is not
-      # part of the release, so a failure here must not lose the plugin.
+      # No continue-on-error here: the installer ships the app, so a silent
+      # failure would produce a package that is missing half its contents.
       - name: Build the standalone app
-        id: app
-        continue-on-error: true
         run: cmake --build build --config Release --target DubliApp
 
-      - name: Package
+      - name: Package the zip
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $stage = 'dist/Dubli-windows-x64'
+          $version = '${{ steps.version.outputs.version }}'
+          $stage = "dist/Dubli-$version-windows-x64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item -Recurse -Force 'build/plugin/Dubli_artefacts/Release/VST3/Dubli.vst3' $stage
-          Copy-Item -Force 'LICENSE' $stage
-          $exe = Get-ChildItem -Recurse -Filter 'Dubli.exe' 'build/app' -ErrorAction SilentlyContinue |
+          $exe = Get-ChildItem -Recurse -Filter 'Dubli.exe' 'build/app' |
                  Select-Object -First 1
-          if ($exe) {
-            Copy-Item -Force $exe.FullName $stage
-            Write-Host "Packaged standalone app: $($exe.FullName)"
-          } else {
-            Write-Host 'No standalone app found; packaging the VST3 only.'
-          }
+          if (-not $exe) { throw 'Dubli.exe not found: the standalone app did not build' }
+          Copy-Item -Force $exe.FullName $stage
+          Copy-Item -Force 'LICENSE' $stage
           Get-ChildItem -Recurse $stage | Select-Object FullName, Length
-          Compress-Archive -Path $stage -DestinationPath 'dist/Dubli-windows-x64.zip' -Force
+          Compress-Archive -Path $stage -DestinationPath "dist/Dubli-$version-windows-x64.zip" -Force
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { throw "ISCC not found at $iscc" }
+          & $iscc `
+            "/DMyAppVersion=${{ steps.version.outputs.version }}" `
+            "/DMyOutputDir=${{ github.workspace }}\dist" `
+            'installer\windows\dubli.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
 
       - uses: actions/upload-artifact@v4
         with:
           name: dubli-windows-x64
-          path: dist/Dubli-windows-x64.zip
+          path: dist/Dubli-${{ steps.version.outputs.version }}-windows-x64.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dubli-windows-x64-installer
+          path: dist/Dubli-${{ steps.version.outputs.version }}-windows-x64-setup.exe
           if-no-files-found: error

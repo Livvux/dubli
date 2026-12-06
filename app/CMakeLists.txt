@@ -24,3 +24,14 @@ target_link_libraries(DubliApp PRIVATE
     PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+
+if(WIN32)
+    # juce_add_gui_app has no NEEDS_WEBVIEW2 option, so JUCE does not link
+    # WebView2 for this target the way it does for the plugin. The editor uses
+    # juce::WebBrowserComponent, which needs those headers on Windows, so ask
+    # for the package and link it by hand. The static-linking define arrives
+    # from the Dubli target, which declares it PUBLIC.
+    find_package(WebView2 REQUIRED)
+    target_link_libraries(DubliApp PRIVATE juce::juce_webview2)
+endif()
+
