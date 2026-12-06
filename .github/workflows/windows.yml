@@ -15,9 +15,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version for the file names, e.g. 0.1.0-alpha.4'
+        description: 'Version for the file names, e.g. 0.1.0-alpha.5'
         required: false
-        default: '0.1.0-alpha.4'
+        default: '0.1.0-alpha.5'
   push:
     tags:
       - 'v*'
