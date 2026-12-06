@@ -48,3 +48,9 @@ add_executable(dubli_bench
 target_include_directories(dubli_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(dubli_bench PRIVATE dubli_engine)
+
+# Real-voice scoring; needs the vocadito dataset, so it is not a ctest.
+add_executable(dubli_accuracy
+    bench/dubli_accuracy.cpp)
+
+target_link_libraries(dubli_accuracy PRIVATE dubli_engine)
