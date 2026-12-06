@@ -32,6 +32,8 @@ interface MockParameterSpec {
   kind: 'slider' | 'toggle' | 'combo';
   min?: number;
   max?: number;
+  /** 1 for a whole-number parameter, which the real shells round to. */
+  step?: number;
   /** Slider value, or the selected index for a choice. */
   initial?: number;
   /** Toggle state. */
@@ -55,11 +57,11 @@ const MOCK_PARAMETERS: MockParameterSpec[] = [
   { id: 'noteMode', kind: 'combo', choices: ['Monophonic', 'Chords'], initial: 0 },
   { id: 'chordType', kind: 'combo', choices: ['Triad', '7th', 'Power', 'Octave'], initial: 0 },
   { id: 'legatoMode', kind: 'combo', choices: ['Retrigger', 'Bend', 'Off'], initial: 0 },
-  { id: 'bendRangeSemitones', kind: 'slider', min: 0, max: 12, initial: 2 },
+  { id: 'bendRangeSemitones', kind: 'slider', min: 0, max: 12, initial: 2, step: 1 },
   { id: 'bendDeadZoneCents', kind: 'slider', min: 0, max: 50, initial: 8 },
   { id: 'bendAnchor', kind: 'toggle', initialOn: false },
   { id: 'velocityMode', kind: 'combo', choices: ['From level', 'Fixed'], initial: 0 },
-  { id: 'fixedVelocity', kind: 'slider', min: 1, max: 127, initial: 100 },
+  { id: 'fixedVelocity', kind: 'slider', min: 1, max: 127, initial: 100, step: 1 },
   { id: 'scaleRoot', kind: 'combo', choices: NOTE_NAMES, initial: 0 },
   {
     id: 'scaleType',
@@ -71,9 +73,9 @@ const MOCK_PARAMETERS: MockParameterSpec[] = [
     ],
     initial: 2,
   },
-  { id: 'octaveShift', kind: 'slider', min: -3, max: 3, initial: 0 },
-  { id: 'transpose', kind: 'slider', min: -24, max: 24, initial: 0 },
-  { id: 'midiChannel', kind: 'slider', min: 1, max: 16, initial: 1 },
+  { id: 'octaveShift', kind: 'slider', min: -3, max: 3, initial: 0, step: 1 },
+  { id: 'transpose', kind: 'slider', min: -24, max: 24, initial: 0, step: 1 },
+  { id: 'midiChannel', kind: 'slider', min: 1, max: 16, initial: 1, step: 1 },
   { id: 'monitorSynth', kind: 'toggle', initialOn: false },
   { id: 'monitorSynthLevelDb', kind: 'slider', min: -60, max: 0, initial: -12 },
   { id: 'inputPassThrough', kind: 'toggle', initialOn: true },
@@ -103,10 +105,13 @@ export function createMockBackend(): Backend {
 
       available.set(spec.id, {
         kind: 'slider',
+        min,
+        max,
         getNormalised: () => (value - min) / (max - min),
         getScaled: () => value,
         setNormalised: (normalised) => {
           value = min + Math.min(1, Math.max(0, normalised)) * (max - min);
+          value = spec.step === 1 ? Math.round(value) : value;
           emitter.emit();
         },
         beginGesture: () => undefined,

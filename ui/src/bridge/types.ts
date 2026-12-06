@@ -62,6 +62,9 @@ export type Command =
 
 export interface SliderParam {
   kind: 'slider';
+  /** The range in the parameter's own units. */
+  min: number;
+  max: number;
   getNormalised(): number;
   getScaled(): number;
   setNormalised(value: number): void;

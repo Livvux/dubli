@@ -273,6 +273,8 @@ export async function createWebBackend(): Promise<Backend> {
     if (d.kind === 'slider') {
       available.set(d.id, {
         kind: 'slider',
+        min: d.min,
+        max: d.max,
         getNormalised: () => (values[i] - d.min) / (d.max - d.min),
         getScaled: () => values[i],
         setNormalised: (normalised) => setValue(i, d.min + normalised * (d.max - d.min)),

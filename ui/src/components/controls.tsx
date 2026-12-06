@@ -176,7 +176,8 @@ export function ParamStepper({ label, param, format }: SliderProps) {
     return <Missing label={label} />;
   }
 
-  const step = 1 / 128;
+  // One whole unit of the parameter, whatever its range.
+  const step = 1 / (slider.max - slider.min);
 
   const nudge = (direction: number) => {
     const next = Math.min(1, Math.max(0, slider.getNormalised() + direction * step));
