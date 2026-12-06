@@ -9,6 +9,12 @@ Licensed under the **AGPL-3.0** — see [LICENSE](LICENSE). That licence is a
 consequence of building on JUCE, whose modules are AGPLv3 or commercially
 licensed.
 
+## Plugin demo
+
+![Dubli's pitch wheel and keyboard highlighting notes from a simulated melody](docs/media/dubli-vst-demo.gif)
+
+[Open the full-resolution MP4](docs/media/dubli-vst-demo.mp4) · 9.6 seconds, no audio. The clip shows the plugin interface with simulated input, not a DAW recording.
+
 ## Status
 
 Milestones M0 to M3 are built. The first release, `v0.1.0-alpha.1`, is a
