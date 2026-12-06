@@ -8,6 +8,11 @@
 ; PrivilegesRequired=none means no administrator prompt: everything is
 ; installed into the user's own profile, which is where the VST3 standard
 ; expects per-user plugins.
+;
+; There is no [Languages] section on purpose. Inno Setup 6.7 ships English as
+; the built-in default (Default.isl) and no longer has Languages\English.isl,
+; so naming that file fails to compile. Without the section the installer is
+; English, which is what this release is.
 
 #define MyAppName "Dubli"
 
@@ -34,9 +39,6 @@ SolidCompression=yes
 WizardStyle=modern
 OutputDir={#MyOutputDir}
 OutputBaseFilename=Dubli-{#MyAppVersion}-windows-x64-setup
-
-[Languages]
-Name: "english"; MessagesFile: "compiler:Languages\English.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
