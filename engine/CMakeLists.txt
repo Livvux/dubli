@@ -27,3 +27,11 @@ if(MSVC)
 else()
     target_compile_options(dubli_engine PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# No fused multiply-adds, so every target computes the same numbers: clang on
+# arm64 fuses a*b+c by default, x64 MSVC and WebAssembly do not, and the
+# difference is enough to move a pitch-bend value by one step. web/parity.sh
+# depends on this.
+if(NOT MSVC)
+    target_compile_options(dubli_engine PRIVATE -ffp-contract=off)
+endif()
