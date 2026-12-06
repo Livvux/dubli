@@ -155,6 +155,8 @@ void StandaloneApp::audioDeviceAboutToStart (juce::AudioIODevice* device)
     processor.prepareToPlay (sampleRate, blockSize);
 
     workBuffer.setSize (2, blockSize);
+    // The size JUCE's plugin wrappers reserve, so the callback never grows it.
+    midiBuffer.ensureSize (2048);
     samplesProcessed = 0;
 
     const auto setup = deviceManager.getAudioDeviceSetup();
