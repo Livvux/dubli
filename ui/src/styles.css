@@ -49,7 +49,9 @@ body {
 
 .app {
   display: grid;
-  grid-template-rows: 56px minmax(0, 1fr) 176px 76px;
+  /* The keyboard gives up height first so the dial keeps its size in short windows. */
+  grid-template-rows: 56px minmax(0, 1fr) clamp(96px, 16vh, 176px) 76px;
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   gap: 12px;
   padding: 12px;
@@ -74,7 +76,7 @@ body {
 
 .main {
   display: grid;
-  grid-template-columns: 372px minmax(0, 1fr) 404px;
+  grid-template-columns: min(372px, 30%) minmax(0, 1fr) min(404px, 32%);
   gap: 12px;
   min-height: 0;
 }
@@ -84,6 +86,11 @@ body {
   flex-direction: column;
   gap: 12px;
   min-height: 0;
+}
+
+.column > .panel {
+  flex: 1;
+  overflow-y: auto;
 }
 
 .centre {
@@ -322,6 +329,9 @@ button:focus-visible {
   font: inherit;
   padding: 8px 10px;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .segmented button.active {
@@ -528,7 +538,7 @@ button:focus-visible {
 }
 
 .transport-volume {
-  width: 220px;
+  width: clamp(120px, 20vw, 220px);
 }
 
 .transport .control-value {
@@ -574,13 +584,16 @@ button:focus-visible {
   padding: 7px 14px;
   font-size: 12px;
   color: var(--text-muted);
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
 }
 
 /* ------------------------------------------------------------------ tabs */
 
 .single-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 404px;
+  grid-template-columns: minmax(0, 1fr) min(404px, 45%);
   gap: 12px;
   min-height: 0;
 }
