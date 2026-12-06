@@ -328,7 +328,8 @@ void DubliProcessor::getStateInformation (juce::MemoryBlock& destData)
 
 void DubliProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+    // Anything else would replace every setting with its default.
+    if (auto xml = getXmlFromBinary (data, sizeInBytes); xml != nullptr && xml->hasTagName (apvts.state.getType()))
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
 
     // A restored session must not inherit a note from before it loaded. Hosts
