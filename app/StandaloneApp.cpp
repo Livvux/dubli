@@ -86,7 +86,7 @@ StandaloneApp::StandaloneApp()
 
     deviceManager.addChangeListener (this);
 
-    const auto hadSavedDevice = settings->getValue ("audioDevice").isNotEmpty();
+    const auto hadSavedDevice = settings->getValue ("audioInputDevice", settings->getValue ("audioDevice")).isNotEmpty();
 
     loadSettings();
 
@@ -157,7 +157,10 @@ void StandaloneApp::audioDeviceAboutToStart (juce::AudioIODevice* device)
     workBuffer.setSize (2, blockSize);
     samplesProcessed = 0;
 
-    std::cerr << "[dubli] device started: " << device->getName()
+    const auto setup = deviceManager.getAudioDeviceSetup();
+
+    std::cerr << "[dubli] device started: input " << setup.inputDeviceName
+              << ", output " << setup.outputDeviceName
               << ", " << sampleRate << " Hz, " << blockSize << " samples"
               << ", input latency " << device->getInputLatencyInSamples() << " samples"
               << ", " << device->getInputChannelNames().size() << " input channels" << std::endl;
@@ -316,8 +319,11 @@ void StandaloneApp::refreshShellState()
 
     if (auto* device = deviceManager.getCurrentAudioDevice())
     {
-        shell.inputDevice  = device->getName().toStdString();
-        shell.outputDevice = device->getName().toStdString();
+        // CoreAudio pairs separate input and output devices under the output's
+        // name, so the setup is the only place the real input name lives.
+        const auto setup = deviceManager.getAudioDeviceSetup();
+        shell.inputDevice  = setup.inputDeviceName.toStdString();
+        shell.outputDevice = setup.outputDeviceName.toStdString();
         shell.sampleRate   = device->getCurrentSampleRate();
         shell.bufferSize   = device->getCurrentBufferSizeSamples();
         shell.inputLatencySamples  = device->getInputLatencyInSamples();
@@ -527,10 +533,12 @@ void StandaloneApp::saveSettings()
 
     if (auto* device = deviceManager.getCurrentAudioDevice())
     {
-        settings->setValue ("audioDevice", device->getName());
+        const auto setup = deviceManager.getAudioDeviceSetup();
+        settings->setValue ("audioInputDevice", setup.inputDeviceName);
+        settings->setValue ("audioOutputDevice", setup.outputDeviceName);
         settings->setValue ("sampleRate", device->getCurrentSampleRate());
         settings->setValue ("bufferSize", device->getCurrentBufferSizeSamples());
-        settings->setValue ("inputChannels", deviceManager.getAudioDeviceSetup().inputChannels.toString (2));
+        settings->setValue ("inputChannels", setup.inputChannels.toString (2));
     }
 
     // Parameters too, so a calibration and every other setting survive a
@@ -549,13 +557,16 @@ void StandaloneApp::loadSettings()
     if (settings == nullptr)
         return;
 
-    const auto deviceName = settings->getValue ("audioDevice");
+    // "audioDevice" is the single name older versions saved for both sides.
+    const auto legacyName = settings->getValue ("audioDevice");
+    const auto inputName  = settings->getValue ("audioInputDevice", legacyName);
+    const auto outputName = settings->getValue ("audioOutputDevice", legacyName);
 
-    if (deviceName.isNotEmpty())
+    if (inputName.isNotEmpty() || outputName.isNotEmpty())
     {
         juce::AudioDeviceManager::AudioDeviceSetup setup;
-        setup.inputDeviceName  = deviceName;
-        setup.outputDeviceName = deviceName;
+        setup.inputDeviceName  = inputName;
+        setup.outputDeviceName = outputName;
         setup.sampleRate       = settings->getDoubleValue ("sampleRate", 48000.0);
         setup.bufferSize       = settings->getIntValue ("bufferSize", 256);
 
@@ -567,7 +578,12 @@ void StandaloneApp::loadSettings()
             setup.inputChannels.parseString (channels, 2);
         }
 
-        deviceManager.setAudioDeviceSetup (setup, true);
+        // The manager has no device type yet, so setAudioDeviceSetup() would
+        // fail and the defaults would win; initialise with the saved setup.
+        const auto error = deviceManager.initialise (1, 2, nullptr, true, {}, &setup);
+
+        if (error.isNotEmpty())
+            std::cerr << "[dubli] could not reopen the saved device: " << error << std::endl;
     }
 
     juce::MemoryBlock parameters;
