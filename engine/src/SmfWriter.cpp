@@ -70,9 +70,15 @@ std::vector<std::uint8_t> SmfWriter::build (double sampleRate) const
     std::vector<std::uint8_t> track;
 
     long long previousTicks = 0;
+    bool sounding[16][128] = {};
 
     for (const auto& event : sorted)
     {
+        const auto type = event.status & 0xF0;
+
+        if (type == 0x90 || type == 0x80)
+            sounding[event.status & 0x0F][event.data1 & 0x7F] = type == 0x90 && event.data2 > 0;
+
         const auto seconds = static_cast<double> (event.sampleIndex) / sampleRate;
         const auto ticks   = static_cast<long long> (std::llround (seconds * ticksPerSecond));
         const auto delta   = std::max (0LL, ticks - previousTicks);
@@ -83,6 +89,22 @@ std::vector<std::uint8_t> SmfWriter::build (double sampleRate) const
         track.push_back (event.status);
         track.push_back (static_cast<std::uint8_t> (event.data1 & 0x7F));
         track.push_back (static_cast<std::uint8_t> (event.data2 & 0x7F));
+    }
+
+    // A take stopped in the middle of a note would leave it open in the file.
+    // shortcut: it ends at the take's last event, not when recording stopped; pass the stop position in if that gap ever shows.
+    for (int channel = 0; channel < 16; ++channel)
+    {
+        for (int note = 0; note < 128; ++note)
+        {
+            if (! sounding[channel][note])
+                continue;
+
+            appendVarLen (track, 0);
+            track.push_back (static_cast<std::uint8_t> (0x80 | channel));
+            track.push_back (static_cast<std::uint8_t> (note));
+            track.push_back (0);
+        }
     }
 
     // End of track.
