@@ -33,7 +33,7 @@ public:
     bool record (const MidiEvent& event) noexcept;
 
     /** Message thread. Moves queued events into the writer and returns how many
-        were moved. */
+        were moved. The take starts at its first event, not when the device did. */
     int drain();
 
     /** Message thread. The take as a MIDI file. */
@@ -50,6 +50,7 @@ private:
     SmfWriter writer;
 
     double sampleRate = 48000.0;
+    std::int64_t origin = -1;   ///< sample position of the take's first event
     bool   recording  = false;
     int    dropped    = 0;
 };
