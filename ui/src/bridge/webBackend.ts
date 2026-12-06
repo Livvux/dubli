@@ -187,7 +187,7 @@ export async function createWebBackend(): Promise<Backend> {
     midiOutputs: [],
     midiOutput: '',
     presets: presetNames(),
-    currentPreset: presetNames()[0] ?? '',
+    currentPreset: '',
     recording: false,
     scalePitchClasses: [],
     calibrated: load<boolean>(STORAGE.calibrated, false),

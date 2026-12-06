@@ -20,6 +20,10 @@ export function RightPanel({ params, state, send }: RightPanelProps) {
           aria-label="Preset"
           onChange={(event) => send({ type: 'loadPreset', name: event.target.value })}
         >
+          {/* Nothing is loaded until the user picks a preset. */}
+          <option value="" disabled>
+            No preset
+          </option>
           {(state?.presets ?? []).map((preset) => (
             <option key={preset} value={preset}>
               {preset}

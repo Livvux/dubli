@@ -166,7 +166,7 @@ export function createMockBackend(): Backend {
     midiOutputs: pluginMode ? [] : [{ name: 'Dubli', identifier: 'VIRTUAL135032356' }],
     midiOutput: pluginMode ? '' : 'VIRTUAL135032356',
     presets: ['Vocal — low latency', 'Vocal — stable', 'Guitar', 'Bass', 'Whistle / high voice'],
-    currentPreset: 'Vocal — low latency',
+    currentPreset: '',
     recording: false,
     scalePitchClasses: [0, 2, 3, 5, 7, 8, 10],
     calibrated: pluginMode || !new URLSearchParams(window.location.search).has('uncalibrated'),
