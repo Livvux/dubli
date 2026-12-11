@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { isInPlugin } from './bridge/juceBackend';
 import { reportToShell } from './bridge/report';
 import './styles.css';
 
@@ -11,6 +12,15 @@ window.addEventListener('error', (event) => {
 window.addEventListener('unhandledrejection', (event) => {
   reportToShell(`unhandled rejection: ${String(event.reason)}`);
 });
+
+// The web view's own menu (Reload, Back, Print) has no place in a plugin window.
+if (isInPlugin()) {
+  window.addEventListener('contextmenu', (event) => {
+    if (!(event.target instanceof HTMLInputElement)) {
+      event.preventDefault();
+    }
+  });
+}
 
 const container = document.getElementById('root');
 
