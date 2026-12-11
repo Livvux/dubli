@@ -93,6 +93,12 @@ export function createMockBackend(): Backend {
   // owns the audio input and there is no recorder.
   const pluginMode = new URLSearchParams(window.location.search).get('mode') === 'plugin';
 
+  // A slow melody with a little vibrato, so the interface has something to draw.
+  // Tests can silence it to stand in for a quiet room, and read the slider
+  // gestures a host would see.
+  const control = { silent: false, gestures: [] as string[] };
+  (window as unknown as { __dubliMock?: typeof control }).__dubliMock = control;
+
   const available = new Map<string, Param>();
 
   for (const spec of MOCK_PARAMETERS) {
@@ -112,10 +118,11 @@ export function createMockBackend(): Backend {
         setNormalised: (normalised) => {
           value = min + Math.min(1, Math.max(0, normalised)) * (max - min);
           value = spec.step === 1 ? Math.round(value) : value;
+          control.gestures.push(`set ${spec.id}`);
           emitter.emit();
         },
-        beginGesture: () => undefined,
-        endGesture: () => undefined,
+        beginGesture: () => control.gestures.push(`begin ${spec.id}`),
+        endGesture: () => control.gestures.push(`end ${spec.id}`),
         subscribe: (listener) => emitter.add(listener),
       });
     } else if (spec.kind === 'toggle') {
@@ -181,10 +188,6 @@ export function createMockBackend(): Backend {
     }
   };
 
-  // A slow melody with a little vibrato, so the interface has something to draw.
-  // Tests can silence it to stand in for a quiet room.
-  const control = { silent: false };
-  (window as unknown as { __dubliMock?: typeof control }).__dubliMock = control;
   const started = performance.now();
 
   window.setInterval(() => {
