@@ -68,13 +68,12 @@ test('every tab shows its own panel', async ({ page }) => {
   await expect(page.getByRole('slider', { name: 'Gain' })).toBeVisible();
 });
 
-test('in plugin mode the device pickers give way to a DAW note', async ({ page }) => {
+test('in plugin mode the DAW owns the input, the MIDI routing and the recording', async ({ page }) => {
   await page.goto('/?mode=plugin');
 
-  await expect(page.getByText(/chosen by the DAW/)).toBeVisible();
-  await expect(page.locator('#input-device')).toHaveCount(0);
-
-  // Recording belongs to the standalone app only.
+  await expect(page.getByRole('slider', { name: 'Gain' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Input channel' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'MIDI output' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Record' })).toHaveCount(0);
 });
 

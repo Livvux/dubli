@@ -38,34 +38,32 @@ export function RightPanel({ params, state, send }: RightPanelProps) {
         <ParamCombo label="Scale" param={params.get('scaleType')} />
       </div>
 
-      <div className="panel-title">MIDI output</div>
-      {isPlugin ? (
-        <div className="daw-note">
-          MIDI leaves through the plugin's own output bus, so the DAW routes it.
-        </div>
-      ) : (
-        <div className="field">
-          <div className="row">
-            <select
-              value={state?.midiOutput ?? ''}
-              aria-label="MIDI output"
-              onChange={(event) => send({ type: 'setMidiOutput', identifier: event.target.value })}
-            >
-              <option value="">None</option>
-              {(state?.midiOutputs ?? []).map((port) => (
-                <option key={port.identifier} value={port.identifier}>
-                  {port.name}
-                </option>
-              ))}
-            </select>
-            <span
-              className={`dot ${connected ? 'ok' : ''}`}
-              title={connected ? 'Connected' : 'No port selected'}
-              aria-hidden="true"
-            />
+      {isPlugin ? null : (
+        <>
+          <div className="panel-title">MIDI output</div>
+          <div className="field">
+            <div className="row">
+              <select
+                value={state?.midiOutput ?? ''}
+                aria-label="MIDI output"
+                onChange={(event) => send({ type: 'setMidiOutput', identifier: event.target.value })}
+              >
+                <option value="">None</option>
+                {(state?.midiOutputs ?? []).map((port) => (
+                  <option key={port.identifier} value={port.identifier}>
+                    {port.name}
+                  </option>
+                ))}
+              </select>
+              <span
+                className={`dot ${connected ? 'ok' : ''}`}
+                title={connected ? 'Connected' : 'No port selected'}
+                aria-hidden="true"
+              />
+            </div>
+            {state?.midiNotice ? <div className="daw-note">{state.midiNotice}</div> : null}
           </div>
-          {state?.midiNotice ? <div className="daw-note">{state.midiNotice}</div> : null}
-        </div>
+        </>
       )}
 
       <ParamSegmented label="Mode" param={params.get('noteMode')} />

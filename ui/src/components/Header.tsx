@@ -155,7 +155,7 @@ export function AudioPanel({ params, state, telemetry, latencyModeLabel, send, o
     <section className="panel">
       <div className="panel-title">Audio input</div>
 
-      <InputPicker state={state} send={send} />
+      {isPlugin ? null : <InputPicker state={state} send={send} />}
 
       <ParamSlider
         label="Gain"
