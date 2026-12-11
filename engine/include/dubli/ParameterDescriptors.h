@@ -34,6 +34,9 @@ struct ParameterDescriptor
 
     const char* const* choices;   ///< choice only
     int                numChoices;
+
+    /** What the host prints after the value, such as "dB". Empty for none. */
+    const char* unit;
 };
 
 /** The table, in order. */

@@ -294,3 +294,25 @@ TEST_CASE ("state that is not Dubli's is ignored and the next save still works")
     auto* restoredGain = restored.apvts.getParameter ("inputGainDb");
     CHECK (restoredGain->convertFrom0to1 (restoredGain->getValue()) == doctest::Approx (12.0f));
 }
+
+TEST_CASE ("hosts show parameter values with their unit and a few decimals")
+{
+    DubliProcessor processor;
+
+    const auto text = [&processor] (const char* id)
+    {
+        auto* parameter = processor.apvts.getParameter (id);
+        REQUIRE (parameter != nullptr);
+        return parameter->getText (parameter->getValue(), 0) + "|" + parameter->getLabel();
+    };
+
+    CHECK (text ("gateThresholdDb") == "-45.0|dB");
+    CHECK (text ("hpfHz") == "70|Hz");
+    CHECK (text ("sensitivity") == "0.60|");
+    CHECK (text ("bendDeadZoneCents") == "8|cents");
+    CHECK (text ("bendRangeSemitones") == "2|st");
+
+    // A value typed into the host, unit and all, still reads back.
+    auto* gate = processor.apvts.getParameter ("gateThresholdDb");
+    CHECK (gate->convertFrom0to1 (gate->getValueForText ("-30 dB")) == doctest::Approx (-30.0f));
+}
