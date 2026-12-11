@@ -325,14 +325,22 @@ juce::AudioProcessorEditor* DubliProcessor::createEditor()
 void DubliProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = apvts.copyState().createXml())
+    {
+        xml->setAttribute ("editorWidth", editorWidth.load());
+        xml->setAttribute ("editorHeight", editorHeight.load());
         copyXmlToBinary (*xml, destData);
+    }
 }
 
 void DubliProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     // Anything else would replace every setting with its default.
     if (auto xml = getXmlFromBinary (data, sizeInBytes); xml != nullptr && xml->hasTagName (apvts.state.getType()))
+    {
+        editorWidth  = xml->getIntAttribute ("editorWidth");
+        editorHeight = xml->getIntAttribute ("editorHeight");
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    }
 
     // A restored session must not inherit a note from before it loaded. Hosts
     // call this from any thread, so the audio thread ends the note.

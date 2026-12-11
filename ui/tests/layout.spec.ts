@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-// The plugin opens at 900×600 and both windows can shrink to 720×480, far
-// below the size the layout was first drawn for.
+// Both windows can shrink to 720×480, far below the size the layout was first
+// drawn for.
 for (const size of [
   { width: 720, height: 480 },
   { width: 900, height: 600 },
@@ -27,3 +27,18 @@ for (const size of [
     await expect(legato).toBeInViewport();
   });
 }
+
+// The plugin opens at 1040×740 where the screen has room, and nothing should
+// hide below a panel's edge there.
+test('the plugin opens at a size where no panel scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1040, height: 740 });
+  await page.goto('/?mode=plugin');
+
+  for (const tab of ['Play', 'Pitch', 'MIDI', 'Scale', 'Presets', 'Settings']) {
+    await page.getByRole('button', { name: tab, exact: true }).click();
+    const hidden = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.column > .panel'), (panel) => panel.scrollHeight - panel.clientHeight),
+    );
+    expect(Math.max(0, ...hidden), tab).toBe(0);
+  }
+});

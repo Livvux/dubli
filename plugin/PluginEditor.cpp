@@ -134,10 +134,27 @@ DubliEditor::DubliEditor (DubliProcessor& p)
         addAndMakeVisible (fallback);
     }
 
-    // The interface reflows down to this size; the host resizes the window.
+    // Every tab fits without scrolling at 1040×740; a smaller screen gets what
+    // fits on it. Read before the limits below resize the editor and store that.
+    auto width  = dubliProcessor.editorWidth.load();
+    auto height = dubliProcessor.editorHeight.load();
+
+    if (width <= 0 || height <= 0)
+    {
+        width  = 1040;
+        height = 740;
+
+        if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        {
+            width  = juce::jmin (width,  display->userArea.getWidth()  * 9 / 10);
+            height = juce::jmin (height, display->userArea.getHeight() * 8 / 10);
+        }
+    }
+
+    // The interface reflows down to the minimum; the host resizes the window.
     setResizable (true, false);
     setResizeLimits (720, 480, 2560, 1600);
-    setSize (900, 600);
+    setSize (juce::jlimit (720, 2560, width), juce::jlimit (480, 1600, height));
 }
 
 DubliEditor::~DubliEditor()
@@ -386,6 +403,9 @@ void DubliEditor::paint (juce::Graphics& g)
 
 void DubliEditor::resized()
 {
+    dubliProcessor.editorWidth  = getWidth();
+    dubliProcessor.editorHeight = getHeight();
+
     if (webView != nullptr)
         webView->setBounds (getLocalBounds());
 
