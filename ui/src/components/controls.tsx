@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { asCombo, asSlider, asToggle, useChoices, useComboIndex, useSliderValue, useToggleValue } from '../hooks/useParam';
-import type { Param } from '../bridge/types';
+import type { Param, SliderParam } from '../bridge/types';
 
 interface Common {
   label: string;
@@ -22,52 +22,74 @@ interface SliderProps extends Common {
   format?: (value: number) => string;
 }
 
-/** A slider bound to a host parameter, with proper gesture begin and end so
-    the DAW's automation and undo behave. */
+/** A range input over a slider parameter. Every change, dragged or keyed,
+    sits inside a gesture, so the DAW records automation and undo for it. */
+export function ParamRange({ param, label }: { param: SliderParam; label: string }) {
+  useSliderValue(param);
+  const dragging = useRef(false);
+  const normalised = param.getNormalised();
+
+  const end = () => {
+    if (dragging.current) {
+      dragging.current = false;
+      param.endGesture();
+    }
+  };
+
+  return (
+    <input
+      type="range"
+      min={0}
+      max={1}
+      step={0.001}
+      value={normalised}
+      aria-label={label}
+      style={{ ['--fill' as string]: `${(normalised * 100).toFixed(1)}%` }}
+      onPointerDown={(event) => {
+        // Captured, so the release still ends the gesture outside the slider.
+        event.currentTarget.setPointerCapture(event.pointerId);
+
+        if (!dragging.current) {
+          dragging.current = true;
+          param.beginGesture();
+        }
+      }}
+      onChange={(event) => {
+        const next = Number.parseFloat(event.target.value);
+
+        if (dragging.current) {
+          param.setNormalised(next);
+          return;
+        }
+
+        param.beginGesture();
+        param.setNormalised(next);
+        param.endGesture();
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      onBlur={end}
+    />
+  );
+}
+
+/** A labelled slider bound to a host parameter. */
 export function ParamSlider({ label, param, format }: SliderProps) {
   const slider = asSlider(param);
   const value = useSliderValue(slider);
-  const dragging = useRef(false);
 
   if (slider === undefined) {
     return <Missing label={label} />;
   }
 
-  const normalised = slider.getNormalised();
-  const shown = format ? format(value) : value.toFixed(2);
-
-  const end = () => {
-    if (dragging.current) {
-      dragging.current = false;
-      slider.endGesture();
-    }
-  };
-
   return (
     <div className="control">
       <div className="control-head">
         <span className="control-label">{label}</span>
-        <span className="control-value">{shown}</span>
+        <span className="control-value">{format ? format(value) : value.toFixed(2)}</span>
       </div>
-      <input
-        type="range"
-        min={0}
-        max={1}
-        step={0.001}
-        value={normalised}
-        aria-label={label}
-        style={{ ['--fill' as string]: `${(normalised * 100).toFixed(1)}%` }}
-        onPointerDown={() => {
-          if (!dragging.current) {
-            dragging.current = true;
-            slider.beginGesture();
-          }
-        }}
-        onChange={(event) => slider.setNormalised(Number.parseFloat(event.target.value))}
-        onPointerUp={end}
-        onPointerCancel={end}
-        onBlur={end}
-      />
+      <ParamRange param={slider} label={label} />
     </div>
   );
 }

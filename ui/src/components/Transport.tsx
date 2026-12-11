@@ -1,5 +1,6 @@
 import type { Command, Param, ShellState, Telemetry } from '../bridge/types';
 import { asSlider, asToggle, useSliderValue, useToggleValue } from '../hooks/useParam';
+import { ParamRange } from './controls';
 
 interface TransportProps {
   params: Map<string, Param>;
@@ -54,16 +55,7 @@ export function Transport({ params, state, telemetry, send }: TransportProps) {
       </div>
 
       <div className="transport-group transport-volume">
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.001}
-          value={volume?.getNormalised() ?? 0}
-          aria-label="Monitor level"
-          style={{ ['--fill' as string]: `${((volume?.getNormalised() ?? 0) * 100).toFixed(1)}%` }}
-          onChange={(event) => volume?.setNormalised(Number.parseFloat(event.target.value))}
-        />
+        {volume ? <ParamRange param={volume} label="Monitor level" /> : null}
         <span className="control-value" style={{ width: 62, textAlign: 'right' }}>
           {volumeDb.toFixed(1)} dB
         </span>
