@@ -316,3 +316,23 @@ TEST_CASE ("hosts show parameter values with their unit and a few decimals")
     auto* gate = processor.apvts.getParameter ("gateThresholdDb");
     CHECK (gate->convertFrom0to1 (gate->getValueForText ("-30 dB")) == doctest::Approx (-30.0f));
 }
+
+TEST_CASE ("a block larger than the host announced is processed whole")
+{
+    DubliProcessor processor;
+    processor.setRateAndBufferSizeDetails (sampleRate, 64);
+    processor.prepareToPlay (sampleRate, 64);
+
+    std::vector<float> tone (4096);
+    test::addVoiceLike (tone, 0, 4096, sampleRate, 220.0, 0.3f);
+
+    juce::AudioBuffer<float> audio (2, 4096);
+    juce::MidiBuffer midi;
+
+    for (int ch = 0; ch < 2; ++ch)
+        audio.copyFrom (ch, 0, tone.data(), 4096);
+
+    processor.processBlock (audio, midi);
+
+    CHECK (count (midi).ons == 1);
+}
