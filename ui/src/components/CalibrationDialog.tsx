@@ -93,16 +93,12 @@ export function CalibrationDialog({ params, state, telemetry, send, onClose }: C
     }
   }, [telemetry, step]);
 
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
 
   const apply = () => {
     if (result?.apply) {
@@ -128,75 +124,78 @@ export function CalibrationDialog({ params, state, telemetry, send, onClose }: C
   );
 
   return (
-    <div className="dialog-backdrop">
-      <div className="panel dialog" role="dialog" aria-modal="true" aria-labelledby="calibration-title">
-        <h2 id="calibration-title">Calibrate the input</h2>
+    <dialog
+      ref={dialog}
+      className="panel dialog dialog-backdrop"
+      onCancel={onClose}
+      aria-labelledby="calibration-title"
+    >
+      <h2 id="calibration-title">Calibrate the input</h2>
 
+      {step === 'input' ? (
+        <>
+          <InputPicker state={state} send={send} />
+          <Meter db={telemetry?.rmsDb ?? -100} peakDb={telemetry?.peakDb ?? -100} />
+        </>
+      ) : null}
+
+      {step === 'quiet' ? (
+        <>
+          <p>Stay quiet for two seconds.</p>
+          {progressBar('Measuring the room')}
+        </>
+      ) : null}
+
+      {step === 'sing' ? (
+        <>
+          <p>Sing and hold a note at your normal level.</p>
+          <Meter db={telemetry?.rmsDb ?? -100} peakDb={telemetry?.peakDb ?? -100} zone={TARGET_ZONE_DB} />
+          {progressBar('Listening to your voice')}
+        </>
+      ) : null}
+
+      {step === 'result' && result !== null ? (
+        <>
+          <dl className="result-grid">
+            <dt>Room noise</dt>
+            <dd>{db(result.noiseFloorDb)}</dd>
+            <dt>Voice</dt>
+            <dd>{db(result.voiceLevelDb)}</dd>
+            {result.apply ? (
+              <>
+                <dt>Gain</dt>
+                <dd>{db(result.apply.gainDb)}</dd>
+                <dt>Gate threshold</dt>
+                <dd>{db(result.apply.gateThresholdDb)}</dd>
+              </>
+            ) : null}
+          </dl>
+          {result.problem ? <p className="problem">{PROBLEM_TEXT[result.problem]}</p> : null}
+        </>
+      ) : null}
+
+      <div className="dialog-actions">
+        <button type="button" className="button" onClick={onClose}>
+          Cancel
+        </button>
         {step === 'input' ? (
-          <>
-            <InputPicker state={state} send={send} />
-            <Meter db={telemetry?.rmsDb ?? -100} peakDb={telemetry?.peakDb ?? -100} />
-          </>
-        ) : null}
-
-        {step === 'quiet' ? (
-          <>
-            <p>Stay quiet for two seconds.</p>
-            {progressBar('Measuring the room')}
-          </>
-        ) : null}
-
-        {step === 'sing' ? (
-          <>
-            <p>Sing and hold a note at your normal level.</p>
-            <Meter db={telemetry?.rmsDb ?? -100} peakDb={telemetry?.peakDb ?? -100} zone={TARGET_ZONE_DB} />
-            {progressBar('Listening to your voice')}
-          </>
-        ) : null}
-
-        {step === 'result' && result !== null ? (
-          <>
-            <dl className="result-grid">
-              <dt>Room noise</dt>
-              <dd>{db(result.noiseFloorDb)}</dd>
-              <dt>Voice</dt>
-              <dd>{db(result.voiceLevelDb)}</dd>
-              {result.apply ? (
-                <>
-                  <dt>Gain</dt>
-                  <dd>{db(result.apply.gainDb)}</dd>
-                  <dt>Gate threshold</dt>
-                  <dd>{db(result.apply.gateThresholdDb)}</dd>
-                </>
-              ) : null}
-            </dl>
-            {result.problem ? <p className="problem">{PROBLEM_TEXT[result.problem]}</p> : null}
-          </>
-        ) : null}
-
-        <div className="dialog-actions">
-          <button type="button" className="button" onClick={onClose}>
-            Cancel
+          <button type="button" className="button primary" onClick={start} autoFocus>
+            Start
           </button>
-          {step === 'input' ? (
-            <button type="button" className="button primary" onClick={start} autoFocus>
-              Start
+        ) : null}
+        {step === 'result' ? (
+          <>
+            <button type="button" className="button" onClick={start}>
+              Try again
             </button>
-          ) : null}
-          {step === 'result' ? (
-            <>
-              <button type="button" className="button" onClick={start}>
-                Try again
+            {result?.apply ? (
+              <button type="button" className="button primary" onClick={apply} autoFocus>
+                Apply
               </button>
-              {result?.apply ? (
-                <button type="button" className="button primary" onClick={apply} autoFocus>
-                  Apply
-                </button>
-              ) : null}
-            </>
-          ) : null}
-        </div>
+            ) : null}
+          </>
+        ) : null}
       </div>
-    </div>
+    </dialog>
   );
 }

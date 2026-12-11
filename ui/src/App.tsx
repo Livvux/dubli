@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createBackend } from './bridge';
 import type { Backend, Command, ShellState, Telemetry } from './bridge/types';
-import { asCombo, useChoices, useComboIndex } from './hooks/useParam';
+import { asToggle, useToggleValue, asCombo, useChoices, useComboIndex } from './hooks/useParam';
 import { CalibrationDialog } from './components/CalibrationDialog';
-import { AudioPanel, Header, type Tab } from './components/Header';
+import { AudioPanel, Brand, Header, type Tab } from './components/Header';
 import { Keyboard } from './components/Keyboard';
 import { PitchWheel } from './components/PitchWheel';
 import { RightPanel } from './components/RightPanel';
@@ -50,6 +50,7 @@ export function App() {
       })
       .catch((cause: unknown) => {
         if (!cancelled) {
+          setStarted(false);
           setError(cause instanceof Error ? cause.message : String(cause));
         }
       });
@@ -79,7 +80,15 @@ export function App() {
   }, [backend]);
 
   if (import.meta.env.MODE === 'web' && (!started || error !== null)) {
-    return <StartScreen error={error} onStart={() => (error === null ? setStarted(true) : window.location.reload())} />;
+    return (
+      <StartScreen
+        error={error}
+        onStart={() => {
+          setError(null);
+          setStarted(true);
+        }}
+      />
+    );
   }
 
   if (error !== null) {
@@ -102,6 +111,10 @@ interface ShellProps {
 }
 
 function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    main.current?.scrollTo(0, 0);
+  }, [tab]);
   const params = backend.parameters;
   const scaleName = useScaleName(backend);
   const send = (command: Command) => backend.send(command);
@@ -110,6 +123,8 @@ function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
   const latencyModeLabel = useChoices(latencyMode)[useComboIndex(latencyMode)] ?? '';
 
   const scale = state?.scalePitchClasses ?? [];
+  const stopped = useToggleValue(asToggle(params.get('bypass')));
+  const frame = stopped ? null : telemetry;
 
   // The first launch of an uncalibrated standalone opens the calibration once.
   const [calibrating, setCalibrating] = useState(false);
@@ -129,7 +144,7 @@ function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
       case 'midi':
         return <MidiPanel params={params} state={state} send={send} />;
       case 'scale':
-        return <ScalePanel params={params} state={state} send={send} />;
+        return <ScalePanel params={params} telemetry={frame} stopped={stopped} />;
       case 'presets':
         return <PresetsPanel params={params} state={state} send={send} />;
       case 'settings':
@@ -141,11 +156,11 @@ function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
 
   return (
     <div className="app">
-      <Header tab={tab} onTab={onTab} />
+      <Header tab={tab} onTab={onTab} telemetry={frame} stopped={stopped} />
 
-      {tab === 'play' ? (
-        <div className="main">
-          <div className="column">
+      <main ref={main} className={tab === 'play' ? 'main' : 'single-panel'}>
+        <div className="column" key={tab}>
+          {tab === 'play' ? (
             <AudioPanel
               params={params}
               state={state}
@@ -154,30 +169,25 @@ function Shell({ backend, telemetry, state, tab, onTab }: ShellProps) {
               send={send}
               onCalibrate={() => setCalibrating(true)}
             />
-          </div>
+          ) : (
+            tabPanel()
+          )}
+        </div>
 
-          <div className="panel centre">
-            <PitchWheel telemetry={telemetry} scaleName={scaleName} />
-          </div>
+        <PitchWheel telemetry={frame} scaleName={scaleName} scale={scale} stopped={stopped} />
 
+        {tab === 'play' && (
           <div className="column">
             <RightPanel params={params} state={state} send={send} />
           </div>
-        </div>
-      ) : (
-        <div className="single-panel">
-          <div className="column">{tabPanel()}</div>
-          <div className="panel centre">
-            <PitchWheel telemetry={telemetry} scaleName={scaleName} />
-          </div>
-        </div>
-      )}
+        )}
+      </main>
 
       <div className="panel keyboard-wrap">
-        <Keyboard telemetry={telemetry} scale={scale} />
+        <Keyboard telemetry={frame} scale={scale} />
       </div>
 
-      <Transport params={params} state={state} telemetry={telemetry} send={send} />
+      <Transport params={params} state={state} send={send} />
 
       {calibrating ? (
         <CalibrationDialog
@@ -202,8 +212,18 @@ function StartScreen({ error, onStart }: { error: string | null; onStart: () => 
   return (
     <div className="loading start">
       <div className="start-card">
-        <h1>Dubli</h1>
-        <p>Sing or play one note at a time and Dubli turns it into MIDI, here in the browser.</p>
+        <Brand />
+        <svg className="phrase" viewBox="0 0 328 84" fill="none" aria-hidden="true">
+          <path stroke="var(--border)" d="M0 10h328M0 31h328M0 52h328M0 73h328" />
+          <path stroke="var(--accent)" strokeWidth="8" d="M0 73h46M52 52h48M106 31h26M138 52h42M186 31h54M246 10h82" />
+          <path
+            stroke="var(--ok)"
+            strokeWidth="2.5"
+            d="M0 82Q10 59 22 70T45 64T67 49T98 44T120 27T144 43T171 55T193 32T220 27T246 17T270 9T295 9T328 8"
+          />
+        </svg>
+        <h1>Voice to MIDI</h1>
+        <p>Sing a melody, follow your pitch and save the notes as a MIDI file.</p>
         {error !== null ? <div className="error-banner">{describeStartError(error)}</div> : null}
         <button type="button" className="button primary" onClick={onStart}>
           {error === null ? 'Start microphone' : 'Try again'}

@@ -9,6 +9,21 @@ Licensed under the **AGPL-3.0** — see [LICENSE](LICENSE). That licence is a
 consequence of building on JUCE, whose modules are AGPLv3 or commercially
 licensed.
 
+[Try Dubli in your browser](https://dubli.app/live/) · [Download the latest builds](https://github.com/Livvux/dubli/releases)
+
+## In this version
+
+- The dial shows your sung note and its tuning in cents in mint. The large
+  label and rose keys show the MIDI output, including every note of a chord.
+  The graph compares the last five seconds of input and output.
+- To find a key, open **Scale**, click **Listen**, sing a phrase with at
+  least four different notes and click **Show matches**. Pick a major or
+  minor key to apply it. The suggestions use the input before scale lock.
+  Short phrases can fit several keys.
+- The standalone app offers audio output, sample rate and buffer size in
+  **Settings**. The app and browser show elapsed time while recording.
+  Stop the recording to save a MIDI file.
+
 ## Plugin demo
 
 ![Dubli's pitch wheel and keyboard highlighting notes from a simulated melody](docs/media/dubli-vst-demo.gif)
@@ -19,7 +34,7 @@ licensed.
 
 ![Dubli's standalone app: audio input, pitch wheel, keyboard and transport](docs/dubli-interface.png)
 
-The window above is the standalone app, which owns the audio device, the input
+The standalone view above uses simulated input. The app owns the audio device, the input
 channel and the MIDI output port. On macOS it creates its own MIDI port named
 *Dubli*, so a DAW on the same Mac lists Dubli as a MIDI input; on Windows, send
 to a loopback port such as [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html).
@@ -27,7 +42,7 @@ Inside a DAW the plugin shows the same interface without the device panel.
 
 ## Status
 
-Milestones M0 to M3 are built. The current prerelease, `v0.1.0-alpha.6`, ships
+Milestones M0 to M3 are built. The current prerelease, `v0.1.0-alpha.7`, ships
 installers for macOS on Apple Silicon and for Windows on x64.
 
 | Milestone | State |
@@ -35,7 +50,7 @@ installers for macOS on Apple Silicon and for Windows on x64.
 | M0 — spike | Done. JUCE 9.0.6 builds here, a WebView UI works inside the editor, and the device surface is measured. |
 | M1 — engine | Done. 162 tests, 1276 assertions; no allocation in the audio callback; about 4% of one core. |
 | M2 — shells | Done. VST3, AU and a standalone app. `pluginval` and `auval` both pass. |
-| M3 — interface | Done. 25 Playwright tests, and the handshake against the real backend is verified. |
+| M3 — interface | Done. 34 interface tests and five browser audio tests, and the handshake against the real backend is verified. |
 | M4 — release | In progress: per-user installers for macOS and Windows, and a Windows CI workflow. Signed builds and an Intel Mac build are still missing. |
 
 Known gaps, in the order they matter:
@@ -64,10 +79,10 @@ Installers and plain archives are on the [releases page](https://github.com/Livv
 
 | File | Platform | Contents |
 |---|---|---|
-| `Dubli-0.1.0-alpha.6-macos-arm64.pkg` | macOS, Apple Silicon | Installer: VST3, AU and the app |
-| `Dubli-0.1.0-alpha.6-windows-x64-setup.exe` | Windows, x64 | Installer: VST3 and the app |
-| `Dubli-0.1.0-alpha.6-macos-arm64.zip` | macOS, Apple Silicon | The same bundles, to install by hand |
-| `Dubli-0.1.0-alpha.6-windows-x64.zip` | Windows, x64 | The same binaries, to install by hand |
+| `Dubli-0.1.0-alpha.7-macos-arm64.pkg` | macOS, Apple Silicon | Installer: VST3, AU and the app |
+| `Dubli-0.1.0-alpha.7-windows-x64-setup.exe` | Windows, x64 | Installer: VST3 and the app |
+| `Dubli-0.1.0-alpha.7-macos-arm64.zip` | macOS, Apple Silicon | The same bundles, to install by hand |
+| `Dubli-0.1.0-alpha.7-windows-x64.zip` | Windows, x64 | The same binaries, to install by hand |
 
 Both installers install for the current user only, so no administrator prompt
 appears. They put the bundles here:
@@ -85,7 +100,7 @@ before you open it, and on the installed bundles if your DAW still refuses
 them:
 
 ```sh
-xattr -dr com.apple.quarantine Dubli-0.1.0-alpha.6-macos-arm64.pkg
+xattr -dr com.apple.quarantine Dubli-0.1.0-alpha.7-macos-arm64.pkg
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Dubli.vst3
 xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Dubli.component
 xattr -dr com.apple.quarantine ~/Applications/Dubli.app
@@ -196,7 +211,7 @@ docs/                   design spec, plan, screenshots and the demo clip
 The macOS installer is built from the artefacts in `build/`:
 
 ```sh
-installer/macos/build-pkg.sh 0.1.0-alpha.6
+installer/macos/build-pkg.sh 0.1.0-alpha.7
 ```
 
 The Windows installer is built by the `Windows` workflow, which also runs the

@@ -1,217 +1,158 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { Telemetry } from '../bridge/types';
+import { useCanvas } from '../hooks/useCanvas';
+import { inputPitch, noteLabel, NOTES, pitchDistance } from '../pitch';
 
-const NOTE_NAMES = ['C', 'C#/Db', 'D', 'D#/Eb', 'E', 'F', 'F#/Gb', 'G', 'G#/Ab', 'A', 'A#/Bb', 'B'];
-const SHORT_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
-const TAU = Math.PI * 2;
+const TURN = 2 * Math.PI;
+const angle = (n: number) => ((n - 3) * TURN) / 12;
+const VOICE = '#81ddc6';
+const MIDI = '#ff90af';
 
-export function noteLabel(midi: number): string {
-  const pitchClass = ((midi % 12) + 12) % 12;
-  const octave = Math.floor(midi / 12) - 1;
-  return `${SHORT_NAMES[pitchClass]}${octave}`;
+interface Frame {
+  time: number;
+  pitch: number | null;
+  notes: number[];
 }
 
-function drawWheel(
-  context: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  telemetry: Telemetry | null,
-  scaleName: string,
-): void {
-  context.clearRect(0, 0, width, height);
+function PitchHistory({ telemetry }: { telemetry: Telemetry | null }) {
+  const history = useRef<Frame[]>([]);
+  useLayoutEffect(() => {
+    if (!telemetry) return;
+    const time = performance.now();
+    const frames = history.current;
+    while (frames.length && frames[0].time < time - 5000) frames.shift();
+    frames.push({ time, pitch: inputPitch(telemetry), notes: telemetry.held });
+  }, [telemetry]);
 
-  const cx = width / 2;
-  const cy = height / 2;
-  const outer = Math.min(width, height) / 2 - 4;
-  const rimInner = outer * 0.76;
-  const ringRadius = outer * 0.6;
-
-  // Dial background.
-  const background = context.createRadialGradient(cx, cy, outer * 0.1, cx, cy, outer);
-  background.addColorStop(0, '#262630');
-  background.addColorStop(1, '#17171b');
-
-  context.fillStyle = background;
-  context.beginPath();
-  context.arc(cx, cy, outer, 0, TAU);
-  context.fill();
-
-  const midi = telemetry !== null && telemetry.f0 > 0 ? 69 + 12 * Math.log2(telemetry.f0 / 440) : null;
-  const held = telemetry?.held ?? [];
-  const activeNote = held.length > 0 ? held[0] : null;
-  const activeClass = activeNote === null ? -1 : ((activeNote % 12) + 12) % 12;
-
-  // Twelve rim segments, C at the top, rising clockwise.
-  for (let i = 0; i < 12; i += 1) {
-    const centre = -Math.PI / 2 + (i / 12) * TAU;
-    const a0 = centre - Math.PI / 12;
-    const a1 = centre + Math.PI / 12;
-    const isActive = i === activeClass;
-
-    context.beginPath();
-    context.arc(cx, cy, outer, a0, a1);
-    context.arc(cx, cy, rimInner, a1, a0, true);
-    context.closePath();
-
-    context.fillStyle = isActive ? 'rgba(232, 121, 169, 0.26)' : 'rgba(255, 255, 255, 0.035)';
-    context.fill();
-
-    context.strokeStyle = 'rgba(255, 255, 255, 0.07)';
-    context.lineWidth = 1;
-    context.stroke();
-
-    const labelRadius = (outer + rimInner) / 2;
-
-    context.fillStyle = isActive ? '#f6c9dc' : '#8d8d99';
-    context.font = `${isActive ? 600 : 400} ${Math.max(9, outer * 0.075)}px ${FONT}`;
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.fillText(
-      // Both spellings no longer fit a rim segment on a small dial.
-      outer < 160 ? SHORT_NAMES[i] : NOTE_NAMES[i],
-      cx + Math.cos(centre) * labelRadius,
-      cy + Math.sin(centre) * labelRadius,
-    );
-  }
-
-  // Inner ring.
-  context.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  context.lineWidth = 2;
-  context.beginPath();
-  context.arc(cx, cy, ringRadius, 0, TAU);
-  context.stroke();
-
-  if (midi !== null) {
-    const pitchClass = ((midi % 12) + 12) % 12;
-    const angle = -Math.PI / 2 + (pitchClass / 12) * TAU;
-    const noteAngle = -Math.PI / 2 + (activeClass >= 0 ? activeClass : pitchClass) / 12 * TAU;
-
-    // The bend arc, from the note's centre round to where the voice actually is.
-    if (Math.abs(angle - noteAngle) > 0.002) {
-      context.strokeStyle = '#e879a9';
-      context.lineWidth = 4;
-      context.lineCap = 'round';
-      context.beginPath();
-      context.arc(cx, cy, ringRadius, noteAngle, angle, angle < noteAngle);
-      context.stroke();
+  const ref = useCanvas((ctx, width, height) => {
+    ctx.clearRect(0, 0, width, height);
+    const frames = history.current;
+    const now = frames.at(-1)?.time ?? 0;
+    let low = Infinity;
+    let high = -Infinity;
+    for (const { pitch, notes } of frames) {
+      low = Math.min(low, pitch ?? Infinity, ...notes);
+      high = Math.max(high, pitch ?? -Infinity, ...notes);
     }
+    const mid = Math.round((low + high) / 2);
+    const step = (height - 10) / Math.max(12, high - low + 2);
+    const x = (time: number) => width * (1 - (now - time) / 5000);
+    const y = (note: number) => height / 2 - (note - mid) * step;
 
-    // Needle.
-    const needleStart = outer * 0.16;
-    const needleEnd = outer * 0.74;
+    ctx.fillStyle = '#343438';
+    for (let i = 1; i < 5; i++) ctx.fillRect(Math.floor((width * i) / 5), 0, 1, height);
+    for (let i = 1; i < 4; i++) ctx.fillRect(0, Math.floor((height * i) / 4), width, 1);
+    ctx.fillStyle = MIDI;
+    ctx.strokeStyle = VOICE;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    frames.forEach(({ pitch, time, notes }, i) => {
+      const next = frames[i + 1];
+      const length = Math.min(80, (next?.time ?? now) - time);
+      for (const note of notes) ctx.fillRect(x(time), y(note) - 2, (width * length) / 5000 + 0.5, 4);
+      if (pitch !== null && next?.pitch != null && next.time - time < 100 && Math.abs(next.pitch - pitch) < 2) {
+        ctx.moveTo(x(time), y(pitch));
+        ctx.lineTo(x(next.time), y(next.pitch));
+      }
+    });
+    ctx.stroke();
+  });
 
-    const glow = context.createLinearGradient(
-      cx + Math.cos(angle) * needleStart,
-      cy + Math.sin(angle) * needleStart,
-      cx + Math.cos(angle) * needleEnd,
-      cy + Math.sin(angle) * needleEnd,
-    );
-    glow.addColorStop(0, 'rgba(232, 121, 169, 0)');
-    glow.addColorStop(1, 'rgba(232, 121, 169, 0.85)');
-
-    context.strokeStyle = glow;
-    context.lineWidth = 5;
-    context.lineCap = 'round';
-    context.beginPath();
-    context.moveTo(cx + Math.cos(angle) * needleStart, cy + Math.sin(angle) * needleStart);
-    context.lineTo(cx + Math.cos(angle) * needleEnd, cy + Math.sin(angle) * needleEnd);
-    context.stroke();
-
-    context.strokeStyle = '#f6c9dc';
-    context.lineWidth = 2;
-    context.beginPath();
-    context.moveTo(cx + Math.cos(angle) * (needleStart + outer * 0.2), cy + Math.sin(angle) * (needleStart + outer * 0.2));
-    context.lineTo(cx + Math.cos(angle) * needleEnd, cy + Math.sin(angle) * needleEnd);
-    context.stroke();
-  }
-
-  // Centre: a small waveform glyph, the note, and the scale.
-  context.strokeStyle = '#e879a9';
-  context.lineWidth = 2;
-  context.lineCap = 'round';
-  const glyphY = cy - outer * 0.2;
-  const glyphWidth = outer * 0.16;
-
-  for (let i = -2; i <= 2; i += 1) {
-    const x = cx + (i * glyphWidth) / 4;
-    const barHeight = outer * 0.05 * (3 - Math.abs(i));
-
-    context.beginPath();
-    context.moveTo(x, glyphY - barHeight);
-    context.lineTo(x, glyphY + barHeight);
-    context.stroke();
-  }
-
-  context.fillStyle = '#ffffff';
-  context.font = `600 ${Math.max(16, outer * 0.3)}px ${FONT}`;
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-
-  // Nothing at all when no note is sounding: a placeholder glyph at this size
-  // reads as a solid bar rather than as "nothing here".
-  if (activeNote !== null) {
-    context.fillText(noteLabel(activeNote), cx, cy + outer * 0.02);
-  }
-
-  context.fillStyle = '#8d8d99';
-  context.font = `400 ${Math.max(9, outer * 0.085)}px ${FONT}`;
-  context.fillText(scaleName, cx, cy + outer * 0.26);
+  return (
+    <div className="history">
+      <div className="legend">
+        <span>Voice</span>
+        <span>MIDI</span>
+        <span>5 s</span>
+      </div>
+      <canvas ref={ref} aria-label="Recent voice pitch and MIDI notes" />
+    </div>
+  );
 }
 
 interface PitchWheelProps {
   telemetry: Telemetry | null;
   scaleName: string;
+  scale: number[];
+  stopped: boolean;
 }
 
-/** The pitch dial: continuous pitch as a needle, the emitted note in the
-    centre, and the bend drawn as an arc from the note's centre. */
-export function PitchWheel({ telemetry, scaleName }: PitchWheelProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const drawRef = useRef(() => {});
+export function PitchWheel({ telemetry, scaleName, scale, stopped }: PitchWheelProps) {
+  const pitch = inputPitch(telemetry);
+  const held = telemetry?.held ?? [];
+  const cents = pitch === null ? 0 : Math.round((pitch - Math.round(pitch)) * 100);
+  const voice = pitch === null ? '' : noteLabel(Math.round(pitch)) + '  ' + (cents > 0 ? '+' : '') + cents + ' ct';
+  const output = held.map(noteLabel).join(' ');
 
-  // Redraw on every telemetry update; the observer only covers resizes.
-  useEffect(() => {
-    drawRef.current = () => {
-      const canvas = canvasRef.current;
-      const context = canvas?.getContext('2d');
-
-      if (canvas == null || context == null) {
-        return;
-      }
-
-      const ratio = window.devicePixelRatio || 1;
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-
-      if (width === 0 || height === 0) {
-        return;
-      }
-
-      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
-        canvas.width = Math.round(width * ratio);
-        canvas.height = Math.round(height * ratio);
-      }
-
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      drawWheel(context, width, height, telemetry, scaleName);
+  const ref = useCanvas((ctx, width, height) => {
+    ctx.clearRect(0, 0, width, height);
+    const r = Math.min(width, height) / 2 - 2;
+    if (r < 10) return;
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const point = (a: number, radius: number): [number, number] => [Math.cos(a) * r * radius, Math.sin(a) * r * radius];
+    const line = (a: number, from: number, to: number) => {
+      ctx.beginPath();
+      ctx.moveTo(...point(a, from));
+      ctx.lineTo(...point(a, to));
+      ctx.stroke();
     };
-
-    drawRef.current();
-  }, [telemetry, scaleName]);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-
-    if (canvas === null) {
-      return;
+    for (let i = 0; i < 12; i++) {
+      const a = angle(i);
+      const on = held.some((n) => n % 12 === i);
+      const inKey = scale.includes(i);
+      const arc = TURN / 24 - 0.012;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, a - arc, a + arc);
+      ctx.arc(0, 0, r * 0.79, a + arc, a - arc, true);
+      ctx.closePath();
+      ctx.fillStyle = on ? MIDI : inKey ? '#363338' : '#242429';
+      ctx.fill();
+      ctx.font = '600 ' + Math.max(10, Math.min(18, 0.091 * r)) + 'px system-ui';
+      ctx.fillStyle = on ? '#21181c' : inKey ? '#f3eff1' : '#aaa7b0';
+      ctx.fillText(NOTES[i], ...point(a, 0.893));
+      for (let tick = -4; tick <= 5; tick++) {
+        ctx.strokeStyle = tick === 0 ? (on ? MIDI : '#a29da5') : '#54535a';
+        ctx.lineWidth = tick === 0 ? 2 : 1;
+        line(angle(i + tick / 10), tick === 0 ? 0.66 : 0.72, 0.755);
+      }
     }
 
-    const observer = new ResizeObserver(() => drawRef.current());
-    observer.observe(canvas);
+    if (pitch !== null) {
+      const a = angle(pitch);
+      ctx.strokeStyle = VOICE;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      if (held.length) {
+        const distance = pitchDistance(pitch, held[0]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.62, angle(pitch - distance), a, distance < 0);
+        ctx.stroke();
+      }
+      line(a, 0.56, 0.76);
+    }
 
-    return () => observer.disconnect();
-  }, []);
+    const label = (text: string, offset: number, size: number, colour: string, weight: number) => {
+      ctx.font = weight + ' ' + Math.max(9, r * size) + 'px system-ui';
+      ctx.fillStyle = colour;
+      ctx.fillText(text, 0, r * offset, r * 0.96);
+    };
+    label(voice || (stopped ? 'Paused' : 'Listening'), -0.29, 0.096, voice ? VOICE : '#b5b2bb', 500);
+    label(output || '–', -0.025, held.length > 1 ? 0.16 : 0.34, '#fcf9f8', 650);
+    label(scaleName, 0.26, 0.097, '#c4c0c6', 500);
+    ctx.restore();
+  });
 
-  return <canvas ref={canvasRef} style={{ width: '100%', height: '100%' }} aria-label="Pitch" />;
+  return (
+    <section className="panel centre">
+      <canvas
+        ref={ref}
+        aria-label="Pitch"
+        aria-description={`Voice ${voice || '–'}, MIDI ${output || '–'}, ${scaleName}`}
+      />
+      <PitchHistory telemetry={telemetry} />
+    </section>
+  );
 }

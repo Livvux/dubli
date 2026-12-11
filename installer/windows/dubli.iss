@@ -3,7 +3,7 @@
 ; Built by .github/workflows/windows.yml, which passes the version and the
 ; output directory in on the command line:
 ;
-;   ISCC.exe /DMyAppVersion=0.1.0-alpha.6 /DMyOutputDir=<repo>\dist dubli.iss
+;   ISCC.exe /DMyAppVersion=0.1.0-alpha.7 /DMyOutputDir=<repo>\dist dubli.iss
 ;
 ; PrivilegesRequired=none means no administrator prompt: everything is
 ; installed into the user's own profile, which is where the VST3 standard

@@ -78,3 +78,38 @@ test('records a take to a MIDI file', async ({ page }) => {
   // At least one note-on with a velocity in the track.
   expect([...bytes].some((byte, i) => (byte & 0xf0) === 0x90 && bytes[i + 2] > 0 && bytes[i + 2] < 128)).toBe(true);
 });
+
+test('the real engine suggests keys from the input before scale lock', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Scale', exact: true }).click();
+  await page.getByRole('button', { name: 'Listen', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText(/[4-9] distinct notes/, { timeout: 12_000 });
+  await page.getByRole('button', { name: 'Show matches' }).click();
+  await expect(page.getByRole('button', { name: 'C Major', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'C Major', exact: true }).click();
+  await expect(page.locator('canvas[aria-label="Pitch"]')).toHaveAttribute('aria-description', /C Major/);
+});
+
+test('a failed engine download releases the microphone and retry starts in place', async ({ page }) => {
+  await page.route('**/*.wasm', route => route.abort(), { times: 1 });
+  await page.goto('/');
+  await page.evaluate(() => {
+    const devices = navigator.mediaDevices;
+    const getMedia = devices.getUserMedia.bind(devices);
+    devices.getUserMedia = async constraints => {
+      const stream = await getMedia(constraints);
+      const track = stream.getTracks()[0];
+      const stop = track.stop.bind(track);
+      track.stop = () => {
+        stop();
+        document.title = track.readyState;
+      };
+      return stream;
+    };
+  });
+  await page.getByRole('button', { name: 'Start microphone' }).click();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page).toHaveTitle('ended');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});

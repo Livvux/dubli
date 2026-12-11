@@ -1,15 +1,15 @@
-import type { Command, Param, ShellState, Telemetry } from '../bridge/types';
+import { useEffect, useState } from 'react';
+import type { Command, Param, ShellState } from '../bridge/types';
 import { asSlider, asToggle, useSliderValue, useToggleValue } from '../hooks/useParam';
 import { ParamRange } from './controls';
 
 interface TransportProps {
   params: Map<string, Param>;
   state: ShellState | null;
-  telemetry: Telemetry | null;
   send: (command: Command) => void;
 }
 
-export function Transport({ params, state, telemetry, send }: TransportProps) {
+export function Transport({ params, state, send }: TransportProps) {
   const monitor = asToggle(params.get('monitorSynth'));
   const monitorOn = useToggleValue(monitor);
 
@@ -21,9 +21,6 @@ export function Transport({ params, state, telemetry, send }: TransportProps) {
 
   const isPlugin = state?.mode === 'plugin';
   const recording = state?.recording ?? false;
-  const latency = telemetry?.latencyMs ?? 0;
-  const live = !bypassed && (telemetry?.gate ?? false);
-
   return (
     <footer className="transport">
       <div className="transport-group">
@@ -55,7 +52,7 @@ export function Transport({ params, state, telemetry, send }: TransportProps) {
       </div>
 
       <div className="transport-group transport-volume">
-        {volume ? <ParamRange param={volume} label="Monitor level" /> : null}
+        {volume ? <ParamRange param={volume} label="Monitor level" text={`${volumeDb.toFixed(1)} dB`} /> : null}
         <span className="control-value" style={{ width: 62, textAlign: 'right' }}>
           {volumeDb.toFixed(1)} dB
         </span>
@@ -67,7 +64,7 @@ export function Transport({ params, state, telemetry, send }: TransportProps) {
         {!isPlugin ? (
           <button
             type="button"
-            className={`round ${recording ? 'recording' : ''}`}
+            className={`round take ${recording ? 'recording' : ''}`}
             aria-label={recording ? 'Stop recording' : 'Record'}
             title={recording ? 'Stop recording and save a MIDI file' : 'Record a take'}
             onClick={() => send({ type: recording ? 'stopRecording' : 'startRecording' })}
@@ -80,6 +77,7 @@ export function Transport({ params, state, telemetry, send }: TransportProps) {
                 background: 'currentColor',
               }}
             />
+            {recording ? <RecordingTimer /> : 'Record'}
           </button>
         ) : null}
 
@@ -110,11 +108,22 @@ export function Transport({ params, state, telemetry, send }: TransportProps) {
         </button>
       </div>
 
-      <div className="pill">
-        <span className={`dot ${live ? 'ok' : bypassed ? 'bad' : ''}`} aria-hidden="true" />
-        <span>{bypassed ? 'Detection stopped' : 'Audio → MIDI (real-time)'}</span>
-        {latency > 0 ? <span>· {latency.toFixed(1)} ms</span> : null}
-      </div>
+      <span className="routing">{isPlugin ? 'DAW' : 'Audio'} → MIDI</span>
     </footer>
+  );
+}
+
+function RecordingTimer() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = performance.now();
+    const id = window.setInterval(() => setSeconds(Math.floor((performance.now() - start) / 1000)), 250);
+    return () => window.clearInterval(id);
+  }, []);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return (
+    <span role="timer">
+      {pad(Math.floor(seconds / 60))}:{pad(seconds % 60)}
+    </span>
   );
 }

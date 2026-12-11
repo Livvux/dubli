@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { Command, Param, ShellState } from '../bridge/types';
+import type { Command, Param, ShellState, Telemetry } from '../bridge/types';
+import { KeyFinder } from './KeyFinder';
 import { ParamCombo, ParamSegmented, ParamSlider, ParamStepper, ParamToggle } from './controls';
 
 interface TabPanelProps {
@@ -56,11 +57,7 @@ export function MidiPanel({ params, state }: TabPanelProps) {
           MIDI leaves through the plugin's own output bus. Route it to an instrument track in the DAW.
         </div>
       ) : null}
-      <ParamSlider
-        label="MIDI channel"
-        param={params.get('midiChannel')}
-        format={(value) => `${value.toFixed(0)}`}
-      />
+      <ParamSlider label="MIDI channel" param={params.get('midiChannel')} format={(value) => `${value.toFixed(0)}`} />
       <div className="divider" />
       <div className="panel-title">Velocity</div>
       <ParamSegmented label="Velocity" param={params.get('velocityMode')} />
@@ -73,7 +70,15 @@ export function MidiPanel({ params, state }: TabPanelProps) {
   );
 }
 
-export function ScalePanel({ params }: TabPanelProps) {
+export function ScalePanel({
+  params,
+  telemetry,
+  stopped,
+}: {
+  params: Map<string, Param>;
+  telemetry: Telemetry | null;
+  stopped: boolean;
+}) {
   return (
     <section className="panel">
       <div className="panel-title">Scale and key</div>
@@ -86,9 +91,13 @@ export function ScalePanel({ params }: TabPanelProps) {
         <ParamStepper label="Transpose" param={params.get('transpose')} />
       </div>
       <div className="divider" />
+      {stopped ? <p>Enable detection to find a key.</p> : <KeyFinder params={params} telemetry={telemetry} />}
+      <div className="divider" />
       <div className="panel-title">Chords</div>
-      <ParamSegmented label="Mode" param={params.get('noteMode')} />
-      <ParamCombo label="Chord type" param={params.get('chordType')} />
+      <div className="two-up chord-settings">
+        <ParamSegmented label="Mode" param={params.get('noteMode')} />
+        <ParamCombo label="Chord type" param={params.get('chordType')} />
+      </div>
     </section>
   );
 }
@@ -141,17 +150,13 @@ export function PresetsPanel({ state, send }: TabPanelProps) {
   );
 }
 
-export function SettingsPanel({ params, state }: TabPanelProps) {
+export function SettingsPanel({ params, state, send }: TabPanelProps) {
   const isPlugin = state?.mode === 'plugin';
 
   return (
     <section className="panel">
       <div className="panel-title">Input conditioning</div>
-      <ParamSlider
-        label="High-pass"
-        param={params.get('hpfHz')}
-        format={(value) => `${value.toFixed(0)} Hz`}
-      />
+      <ParamSlider label="High-pass" param={params.get('hpfHz')} format={(value) => `${value.toFixed(0)} Hz`} />
       <ParamSlider
         label="Gate threshold"
         param={params.get('gateThresholdDb')}
@@ -171,11 +176,7 @@ export function SettingsPanel({ params, state }: TabPanelProps) {
         param={params.get('inputPassThroughLevelDb')}
         format={(value) => `${value.toFixed(1)} dB`}
       />
-      <ParamToggle
-        label="Monitor synth"
-        param={params.get('monitorSynth')}
-        hint="Play back the detected notes"
-      />
+      <ParamToggle label="Monitor synth" param={params.get('monitorSynth')} hint="Play back the detected notes" />
       <ParamSlider
         label="Monitor level"
         param={params.get('monitorSynthLevelDb')}
@@ -186,6 +187,50 @@ export function SettingsPanel({ params, state }: TabPanelProps) {
         <>
           <div className="divider" />
           <div className="panel-title">Device</div>
+          {state && state.outputDevices.length > 0 ? (
+            <fieldset disabled={state.recording} className="devices">
+              <label className="field-label">
+                Audio output
+                <select
+                  value={state.outputDevice}
+                  onChange={(e) => send({ type: 'setOutputDevice', name: e.target.value })}
+                >
+                  {!state.outputDevice && <option value="">None</option>}
+                  {state.outputDevices.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="two-up">
+                <label className="field-label">
+                  Sample rate
+                  <select
+                    value={state.sampleRate}
+                    onChange={(e) => send({ type: 'setSampleRate', rate: Number(e.target.value) })}
+                  >
+                    {state.sampleRates.map((rate) => (
+                      <option key={rate} value={rate}>
+                        {rate / 1000} kHz
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-label">
+                  Buffer size
+                  <select
+                    value={state.bufferSize}
+                    onChange={(e) => send({ type: 'setBufferSize', size: Number(e.target.value) })}
+                  >
+                    {state.bufferSizes.map((size) => (
+                      <option key={size} value={size}>
+                        {size} samples
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </fieldset>
+          ) : null}
           <div className="status-row">
             <span>{state?.inputDevice ?? 'No device'}</span>
             <span>{state ? `${(state.sampleRate / 1000).toFixed(1)} kHz` : ''}</span>

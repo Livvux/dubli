@@ -1,5 +1,13 @@
 import { useRef } from 'react';
-import { asCombo, asSlider, asToggle, useChoices, useComboIndex, useSliderValue, useToggleValue } from '../hooks/useParam';
+import {
+  asCombo,
+  asSlider,
+  asToggle,
+  useChoices,
+  useComboIndex,
+  useSliderValue,
+  useToggleValue,
+} from '../hooks/useParam';
 import type { Param, SliderParam } from '../bridge/types';
 
 interface Common {
@@ -24,7 +32,7 @@ interface SliderProps extends Common {
 
 /** A range input over a slider parameter. Every change, dragged or keyed,
     sits inside a gesture, so the DAW records automation and undo for it. */
-export function ParamRange({ param, label }: { param: SliderParam; label: string }) {
+export function ParamRange({ param, label, text }: { param: SliderParam; label: string; text: string }) {
   useSliderValue(param);
   const dragging = useRef(false);
   const normalised = param.getNormalised();
@@ -37,40 +45,45 @@ export function ParamRange({ param, label }: { param: SliderParam; label: string
   };
 
   return (
-    <input
-      type="range"
-      min={0}
-      max={1}
-      step={0.001}
-      value={normalised}
-      aria-label={label}
-      style={{ ['--fill' as string]: `${(normalised * 100).toFixed(1)}%` }}
-      onPointerDown={(event) => {
-        // Captured, so the release still ends the gesture outside the slider.
-        event.currentTarget.setPointerCapture(event.pointerId);
+    <span className="range" style={{ ['--fill' as string]: `${normalised * 100}%` }}>
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.001}
+        value={normalised}
+        aria-label={label}
+        aria-valuetext={text}
+        onPointerDown={(event) => {
+          // Captured, so the release still ends the gesture outside the slider.
+          event.currentTarget.setPointerCapture(event.pointerId);
 
-        if (!dragging.current) {
-          dragging.current = true;
+          if (!dragging.current) {
+            dragging.current = true;
+            param.beginGesture();
+          }
+        }}
+        onChange={(event) => {
+          // React forwards both input and the final change after pointerup.
+          // Only the input events carry new range values, including keyboard edits.
+          if (event.nativeEvent.type === 'change') return;
+          const next = Number.parseFloat(event.target.value);
+
+          if (dragging.current) {
+            param.setNormalised(next);
+            return;
+          }
+
           param.beginGesture();
-        }
-      }}
-      onChange={(event) => {
-        const next = Number.parseFloat(event.target.value);
-
-        if (dragging.current) {
           param.setNormalised(next);
-          return;
-        }
-
-        param.beginGesture();
-        param.setNormalised(next);
-        param.endGesture();
-      }}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
-      onBlur={end}
-    />
+          param.endGesture();
+        }}
+        onPointerUp={end}
+        onPointerCancel={end}
+        onLostPointerCapture={end}
+        onBlur={end}
+      />
+    </span>
   );
 }
 
@@ -89,7 +102,7 @@ export function ParamSlider({ label, param, format }: SliderProps) {
         <span className="control-label">{label}</span>
         <span className="control-value">{format ? format(value) : value.toFixed(2)}</span>
       </div>
-      <ParamRange param={slider} label={label} />
+      <ParamRange param={slider} label={label} text={format ? format(value) : value.toFixed(2)} />
     </div>
   );
 }
@@ -212,11 +225,11 @@ export function ParamStepper({ label, param, format }: SliderProps) {
     <div className="field">
       <span className="field-label">{label}</span>
       <div className="stepper">
-        <button type="button" aria-label={`${label} down`} onClick={() => nudge(-1)}>
+        <button type="button" disabled={value <= slider.min} aria-label={`${label} down`} onClick={() => nudge(-1)}>
           −
         </button>
         <span className="value">{format ? format(value) : value.toFixed(0)}</span>
-        <button type="button" aria-label={`${label} up`} onClick={() => nudge(1)}>
+        <button type="button" disabled={value >= slider.max} aria-label={`${label} up`} onClick={() => nudge(1)}>
           +
         </button>
       </div>

@@ -52,8 +52,19 @@ export async function createWebBackend(): Promise<Backend> {
   // Ask for the microphone first: it is the one step the user has to allow, and
   // device names stay hidden until they do.
   const savedInput = load<string>(STORAGE.inputDevice, '');
-  let stream = await openInput(savedInput);
+  const stream = await openInput(savedInput);
+  let context: AudioContext | undefined;
+  try {
+    context = new AudioContext({ latencyHint: 'interactive' });
+    return await connect(stream, context);
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    await context?.close();
+    throw error;
+  }
+}
 
+async function connect(stream: MediaStream, context: AudioContext): Promise<Backend> {
   const wasmBytes = await (await fetch(wasmUrl)).arrayBuffer();
   const page = instantiateDubli(await WebAssembly.compile(wasmBytes));
 
@@ -77,7 +88,6 @@ export async function createWebBackend(): Promise<Backend> {
     }
   }
 
-  const context = new AudioContext({ latencyHint: 'interactive' });
   await context.audioWorklet.addModule(workletUrl);
 
   let source = context.createMediaStreamSource(stream);
@@ -209,8 +219,10 @@ export async function createWebBackend(): Promise<Backend> {
     state.inputDevice = inputs.find((d) => d.deviceId === settings?.deviceId)?.label || track?.label || '';
     state.outputDevice = 'System output';
     state.inputChannels = Array.from({ length: channelCount }, (_, i) => `Input ${i + 1}`);
-    activeChannels = activeChannels.filter((c) => c < channelCount);
-    if (activeChannels.length === 0) activeChannels = [0];
+    if (activeChannels.some((c) => c >= channelCount)) {
+      activeChannels = [0];
+      post({ type: 'channels', channels: activeChannels });
+    }
     state.activeInputChannels = activeChannels;
     state.inputLatencySamples = Math.round((settings?.latency ?? 0) * context.sampleRate);
     state.outputLatencySamples = Math.round((context.outputLatency || context.baseLatency) * context.sampleRate);
@@ -239,9 +251,9 @@ export async function createWebBackend(): Promise<Backend> {
       .catch((error: unknown) => console.error('[dubli] could not refresh the shell state', error));
   };
 
+  await refresh();
   if (midiAccess !== null) midiAccess.onstatechange = refreshAndPublish;
   navigator.mediaDevices.addEventListener('devicechange', refreshAndPublish);
-  await refresh();
 
   // ---- parameters -------------------------------------------------------------
 

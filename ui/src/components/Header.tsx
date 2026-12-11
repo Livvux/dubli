@@ -13,25 +13,37 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'settings', label: 'Settings' },
 ];
 
-export function Header({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) {
+export function Brand() {
+  return (
+    <div className="brand">
+      <svg
+        className="brand-mark"
+        viewBox="0 0 32 32"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <path d="M4 13v6M10 7v18M16 3v26M22 9v14M28 13v6" />
+      </svg>
+      Dubli
+    </div>
+  );
+}
+
+interface HeaderProps {
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  telemetry: Telemetry | null;
+  stopped: boolean;
+}
+
+export function Header({ tab, onTab, telemetry, stopped }: HeaderProps) {
+  const latency = telemetry?.latencyMs ?? 0;
   return (
     <header className="header">
-      <div className="brand">
-        <svg
-          className="brand-mark"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M2 12h3l2-6 3 12 3-9 2 5h7" />
-        </svg>
-        Dubli
-      </div>
-
+      <Brand />
       <nav className="tabs" aria-label="Sections">
         {TABS.map((entry) => (
           <button
@@ -45,6 +57,11 @@ export function Header({ tab, onTab }: { tab: Tab; onTab: (tab: Tab) => void }) 
           </button>
         ))}
       </nav>
+      <div className="pill" title="Detection and last note-on latency">
+        <span className={`dot ${stopped ? 'bad' : telemetry?.gate ? 'ok' : ''}`} aria-hidden="true" />
+        {stopped ? 'Detection stopped' : 'Listening'}
+        {latency > 0 && <span>{latency.toFixed(1)} ms</span>}
+      </div>
     </header>
   );
 }
@@ -101,6 +118,7 @@ export function InputPicker({ state, send }: { state: ShellState | null; send: (
           Device
         </label>
         <select
+          disabled={state?.recording}
           id={deviceId}
           value={state?.inputDevice ?? ''}
           onChange={(event) => send({ type: 'setInputDevice', name: event.target.value })}
@@ -122,6 +140,7 @@ export function InputPicker({ state, send }: { state: ShellState | null; send: (
         >
           {(state?.inputChannels ?? []).map((name, index) => (
             <button
+              disabled={state?.recording}
               key={name}
               type="button"
               className={state?.activeInputChannels.includes(index) ? 'active' : ''}
@@ -148,29 +167,24 @@ interface AudioPanelProps {
 
 export function AudioPanel({ params, state, telemetry, latencyModeLabel, send, onCalibrate }: AudioPanelProps) {
   const isPlugin = state?.mode === 'plugin';
-  const bufferMs =
-    state && state.sampleRate > 0 ? (1000 * state.bufferSize) / state.sampleRate : 0;
+  const bufferMs = state && state.sampleRate > 0 ? (1000 * state.bufferSize) / state.sampleRate : 0;
 
   return (
     <section className="panel">
-      <div className="panel-title">Audio input</div>
+      <div className="panel-title">
+        Audio input
+        <button type="button" className="calibrate" onClick={onCalibrate}>
+          Calibrate
+        </button>
+      </div>
 
       {isPlugin ? null : <InputPicker state={state} send={send} />}
 
-      <ParamSlider
-        label="Gain"
-        param={params.get('inputGainDb')}
-        format={(value) => `${value.toFixed(1)} dB`}
-      />
+      <ParamSlider label="Gain" param={params.get('inputGainDb')} format={(value) => `${value.toFixed(1)} dB`} />
 
       <Meter db={telemetry?.rmsDb ?? -100} peakDb={telemetry?.peakDb ?? -100} />
 
-      <button type="button" className="button" onClick={onCalibrate}>
-        Calibrate
-      </button>
-
       <div className="status-row">
-        <span className="dot ok" aria-hidden="true" />
         <span>{latencyModeLabel}</span>
         {state && !isPlugin ? (
           <>
