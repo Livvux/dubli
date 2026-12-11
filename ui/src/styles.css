@@ -93,6 +93,17 @@ body {
   overflow-y: auto;
 }
 
+/* Overlay scrollbars stay hidden until a scroll, so nobody would know a short
+   window has more controls below. A styled one is always drawn. */
+.column > .panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+.column > .panel::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+
 .centre {
   display: flex;
   align-items: center;
