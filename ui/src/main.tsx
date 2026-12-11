@@ -16,7 +16,7 @@ window.addEventListener('unhandledrejection', (event) => {
 // The web view's own menu (Reload, Back, Print) has no place in a plugin window.
 if (isInPlugin()) {
   window.addEventListener('contextmenu', (event) => {
-    if (!(event.target instanceof HTMLInputElement)) {
+    if (!(event.target instanceof HTMLInputElement && event.target.type === 'text')) {
       event.preventDefault();
     }
   });
