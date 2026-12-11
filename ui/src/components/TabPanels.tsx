@@ -27,16 +27,18 @@ export function PitchPanel({ params }: TabPanelProps) {
       </div>
       <div className="divider" />
       <div className="panel-title">Bend</div>
-      <ParamSlider
-        label="Bend range"
-        param={params.get('bendRangeSemitones')}
-        format={(value) => `${value.toFixed(0)} st`}
-      />
-      <ParamSlider
-        label="Bend dead zone"
-        param={params.get('bendDeadZoneCents')}
-        format={(value) => `${value.toFixed(0)} cents`}
-      />
+      <div className="two-up">
+        <ParamSlider
+          label="Bend range"
+          param={params.get('bendRangeSemitones')}
+          format={(value) => `${value.toFixed(0)} st`}
+        />
+        <ParamSlider
+          label="Bend dead zone"
+          param={params.get('bendDeadZoneCents')}
+          format={(value) => `${value.toFixed(0)} cents`}
+        />
+      </div>
       <ParamToggle label="Anchor bend to the sung note" param={params.get('bendAnchor')} />
       <ParamCombo label="Legato" param={params.get('legatoMode')} />
     </section>

@@ -336,3 +336,26 @@ TEST_CASE ("a block larger than the host announced is processed whole")
 
     CHECK (count (midi).ons == 1);
 }
+
+TEST_CASE ("the editor's size travels with the session")
+{
+    DubliProcessor processor;
+    processor.editorWidth  = 1200;
+    processor.editorHeight = 800;
+
+    juce::MemoryBlock saved;
+    processor.getStateInformation (saved);
+
+    DubliProcessor restored;
+    restored.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+
+    CHECK (restored.editorWidth == 1200);
+    CHECK (restored.editorHeight == 800);
+
+    // A session saved before the size was kept opens at the default.
+    juce::MemoryBlock older;
+    juce::AudioProcessor::copyXmlToBinary (*processor.apvts.copyState().createXml(), older);
+    restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
+
+    CHECK (restored.editorWidth == 0);
+}

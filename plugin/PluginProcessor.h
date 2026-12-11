@@ -84,6 +84,10 @@ public:
         changing the audio device. The plugin leaves this unset. */
     std::function<void (const ShellCommand&)> commandHandler;
 
+    /** The editor's last size, saved with the session; 0 before it first opens.
+        Atomic because hosts save state from any thread. */
+    std::atomic<int> editorWidth { 0 }, editorHeight { 0 };
+
     /** Applies a command, handling presets here and forwarding the rest. */
     void handleCommand (const ShellCommand& command);
 
