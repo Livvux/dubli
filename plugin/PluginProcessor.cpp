@@ -189,7 +189,9 @@ void DubliProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     engine.prepare (sampleRate, samplesPerBlock);
     monitorSynth.prepare (sampleRate, samplesPerBlock);
 
-    monoScratch.setSize (1, samplesPerBlock);
+    // Some hosts send larger blocks than they announce; growing the buffer then
+    // would allocate on the audio thread.
+    monoScratch.setSize (1, std::max (samplesPerBlock, 8192));
     samplesProcessed = 0;
 }
 
